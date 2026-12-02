@@ -26,6 +26,12 @@ Restart ComfyUI. The node needs a ComfyUI version with native MiniMax H3 support
 | `description` | What the result keeps from the source video. The default asks for the same scene, camera, motion and mouth movements. |
 | `soundscape` | The sound line. The default keeps the source soundtrack (`<Audio 1>`). |
 | `picture_1` … `picture_9` | Connect the **same** pictures here and to *MiniMax H3 Reference to Video*. |
+| `character_position` | Optional. Where the person to replace is, e.g. `the woman on the left`. Adds `Replace the woman on the left with <Subject 1>.` to the description. |
+| `character_2` | Optional. A **second** new character, to replace two people at once. Empty = one character. |
+| `character_2_pronoun` | Pronoun for the second character. |
+| `character_2_position` | Optional. Where the second person to replace is, e.g. `the woman on the right`. |
+| `picture_N_belongs_to` | Which character picture N shows: `character 1` or `character 2`. |
+| `two_character_text` | A lead-in used only with two characters, written before the `Replace …` sentences. The trigger word is put in front for you. Empty = no lead-in. |
 
 Output `prompt` goes into the `prompt` input of the core **MiniMax H3 Reference to Video** node.
 
@@ -55,6 +61,33 @@ detailed_description: Preserve <Video 1>'s scene, ... Apply only the character c
 
 overall_soundscape: <Audio 1> is the entire soundtrack, preserving its voices and their timing; no additional sound is generated.
 ```
+
+## More than one person in the video
+
+**One person is replaced, others stay.** List the people who stay in `other_people`, and type where
+the person to replace is in `character_position`:
+
+```
+character_position:  the woman on the left
+```
+
+The description then ends with `Replace the woman on the left with <Subject 1>.`
+
+**Two people are replaced.** Describe the second character in `character_2`, give both a position,
+and set `picture_N_belongs_to` to `character 2` for the second character's pictures (for example
+pictures 1–5 for the first character and 6–9 for the second). The description then ends with:
+
+```
+ero_swap, two women. Keep both women's faces, hair and the action clear and separate. Replace the woman on the left with <Subject 1>. Replace the woman on the right with <Subject 2>.
+```
+
+The first sentence pair is `two_character_text`; change it to fit your video ("a man and a woman",
+"two women, both in the foreground"). The second character becomes `<Subject 2>` and the people in
+`other_people` start at `<Subject 3>`. A sentence you already typed in `description` is not added
+a second time.
+
+Workflows saved with the first release keep working: the new inputs are added at the end and
+start at their defaults (one character, no position).
 
 ## Example workflow
 

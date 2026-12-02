@@ -1,5 +1,5 @@
 {
- "id": "646f1fda-edd0-4ef1-9ba7-8a7635da7b30",
+ "id": "1af93534-71a4-4b3f-a71c-384ef69b83cc",
  "revision": 0,
  "last_node_id": 36,
  "last_link_id": 54,
@@ -30,10 +30,10 @@
     }
    },
    "widgets_values": [
-    "# H3 Character Swap \u2014 simple flow\n\nReplaces a person in a short video with the character from your pictures. One pass, 8 steps, no upscaler.\n\n1. **Pictures** \u2014 load 1 to 9 pictures of the new character. **Bypass (Ctrl+B) every Load Image you do not use.**\n2. **Source video** \u2014 pick the video. It is read at 24 fps, center-cropped to the size you choose, and it must have a sound track (stereo).\n3. **Size + length** \u2014 the aspect ratio closest to your video, the megapixels, and the seconds (the source must be at least that long).\n4. **Prompt** \u2014 describe the new character and say what each picture is for. The trigger word `ero_swap` is added for you. People who stay as they are go in **other_people**, one per line (`a man`).\n5. **Run.** The video is saved to `output/video/`.\n\nThe **FINAL PROMPT** preview shows exactly what the model receives. Pictures are numbered `<Picture 1..N>` in the order of the Load Image nodes that are **not** bypassed.\n\n## Files\n\n| Folder | File |\n|---|---|\n| `diffusion_models` | [`minimax_h3_ref2va_int8_convrot.safetensors`](https://huggingface.co/Comfy-Org/MiniMax-H3/tree/main/diffusion_models) (the full ref2va model, not the pruned one) |\n| `text_encoders` | [`qwen3vl_32b_minimax_h3_int8_convrot.safetensors`](https://huggingface.co/Comfy-Org/MiniMax-H3/tree/main/text_encoders) |\n| `vae` | [`minimax_h3_video_vae_int8_convrot.safetensors`, `minimax_h3_audio_vae_fp32.safetensors`](https://huggingface.co/Comfy-Org/MiniMax-H3/tree/main/vae) |\n| `loras` | [`MiniMax-H3-Ref2VA-Acc-8Step_comfy.safetensors`](https://huggingface.co/Kijai/MiniMax-H3-experimental/tree/main/loras) (Kijai, 8-step PDD) |\n| `loras` | [`h3_ref_char_replace_v1.safetensors`](https://huggingface.co/aptech0081/h3_ref_char_replace_v1) (the character-swap LoRA) |\n\n## Custom nodes\n\n- **TARA-H3** \u2014 https://github.com/alisson-anjos/TARA-H3 (keeps the motion in time with the source; 50% token drop = faster). Tested on v0.5.1.\n- **ComfyUI-VideoHelperSuite** \u2014 https://github.com/Kosinkadink/ComfyUI-VideoHelperSuite (loads the source video at 24 fps)\n- **H3 Character Swap Prompt** \u2014 https://github.com/Jalen-Brunson/ComfyUI-H3-Character-Swap-Prompt (the prompt node)\n\n## Keep as they are\n\n- `euler` + `simple` + **8 steps**, shift **12 / 3**, no CFG: the 8-step LoRA only works on this schedule.\n- TARA `redistribute` with token drop needs `sageattention` + `triton`, and must not be combined with Model Sparse Attention (sol-attn).\n- The LoRA was trained at 736x416 (0.3 megapixels, the default here) on 3 to 5 second clips. Larger sizes can work on short clips, but at 0.5 megapixels and 5 seconds a test shot kept the original person for its first 2 seconds. If that happens, lower the size.\n"
+    "# H3 Character Swap \u2014 simple flow\n\nReplaces a person in a short video with the character from your pictures. One pass, 8 steps, no upscaler.\n\n1. **Pictures** \u2014 load 1 to 9 pictures of the new character. **Bypass (Ctrl+B) every Load Image you do not use.**\n2. **Source video** \u2014 pick the video. It is read at 24 fps, center-cropped to the size you choose, and it must have a sound track (stereo).\n3. **Size + length** \u2014 the aspect ratio closest to your video, the megapixels, and the seconds (the source must be at least that long).\n4. **Prompt** \u2014 describe the new character and say what each picture is for. The trigger word `ero_swap` is added for you. People who stay as they are go in **other_people**, one per line (`a man`).\n   - **More than one person in the video?** Type where the person to replace is in **character_position**, e.g. `the woman on the left`. The prompt then says `Replace the woman on the left with <Subject 1>.`\n   - **Replacing two people?** Describe the second one in **character_2**, type **character_2_position** (`the woman on the right`), and set **picture_N_belongs_to** to `character 2` for her pictures. **two_character_text** is a short lead-in used only in this case; change its wording to fit your video.\n5. **Run.** The video is saved to `output/video/`.\n\nThe **FINAL PROMPT** preview shows exactly what the model receives. Pictures are numbered `<Picture 1..N>` in the order of the Load Image nodes that are **not** bypassed.\n\n## Files\n\n| Folder | File |\n|---|---|\n| `diffusion_models` | [`minimax_h3_ref2va_int8_convrot.safetensors`](https://huggingface.co/Comfy-Org/MiniMax-H3/tree/main/diffusion_models) (the full ref2va model, not the pruned one) |\n| `text_encoders` | [`qwen3vl_32b_minimax_h3_int8_convrot.safetensors`](https://huggingface.co/Comfy-Org/MiniMax-H3/tree/main/text_encoders) |\n| `vae` | [`minimax_h3_video_vae_int8_convrot.safetensors`, `minimax_h3_audio_vae_fp32.safetensors`](https://huggingface.co/Comfy-Org/MiniMax-H3/tree/main/vae) |\n| `loras` | [`MiniMax-H3-Ref2VA-Acc-8Step_comfy.safetensors`](https://huggingface.co/Kijai/MiniMax-H3-experimental/tree/main/loras) (Kijai, 8-step PDD) |\n| `loras` | [`h3_ref_char_replace_v1.safetensors`](https://huggingface.co/aptech0081/h3_ref_char_replace_v1) (the character-swap LoRA) |\n\n## Custom nodes\n\n- **TARA-H3** \u2014 https://github.com/alisson-anjos/TARA-H3 (keeps the motion in time with the source; 50% token drop = faster). Tested on v0.5.1.\n- **ComfyUI-VideoHelperSuite** \u2014 https://github.com/Kosinkadink/ComfyUI-VideoHelperSuite (loads the source video at 24 fps)\n- **H3 Character Swap Prompt** \u2014 https://github.com/Jalen-Brunson/ComfyUI-H3-Character-Swap-Prompt (the prompt node)\n\n## Keep as they are\n\n- `euler` + `simple` + **8 steps**, shift **12 / 3**, no CFG: the 8-step LoRA only works on this schedule.\n- TARA `redistribute` with token drop needs `sageattention` + `triton`, and must not be combined with Model Sparse Attention (sol-attn).\n- The LoRA was trained at 736x416 (0.3 megapixels, the default here) on 3 to 5 second clips. Larger sizes can work on short clips, but at 0.5 megapixels and 5 seconds a test shot kept the original person for its first 2 seconds. If that happens, lower the size.\n"
    ],
    "widgets_values_named": {
-    "text": "# H3 Character Swap \u2014 simple flow\n\nReplaces a person in a short video with the character from your pictures. One pass, 8 steps, no upscaler.\n\n1. **Pictures** \u2014 load 1 to 9 pictures of the new character. **Bypass (Ctrl+B) every Load Image you do not use.**\n2. **Source video** \u2014 pick the video. It is read at 24 fps, center-cropped to the size you choose, and it must have a sound track (stereo).\n3. **Size + length** \u2014 the aspect ratio closest to your video, the megapixels, and the seconds (the source must be at least that long).\n4. **Prompt** \u2014 describe the new character and say what each picture is for. The trigger word `ero_swap` is added for you. People who stay as they are go in **other_people**, one per line (`a man`).\n5. **Run.** The video is saved to `output/video/`.\n\nThe **FINAL PROMPT** preview shows exactly what the model receives. Pictures are numbered `<Picture 1..N>` in the order of the Load Image nodes that are **not** bypassed.\n\n## Files\n\n| Folder | File |\n|---|---|\n| `diffusion_models` | [`minimax_h3_ref2va_int8_convrot.safetensors`](https://huggingface.co/Comfy-Org/MiniMax-H3/tree/main/diffusion_models) (the full ref2va model, not the pruned one) |\n| `text_encoders` | [`qwen3vl_32b_minimax_h3_int8_convrot.safetensors`](https://huggingface.co/Comfy-Org/MiniMax-H3/tree/main/text_encoders) |\n| `vae` | [`minimax_h3_video_vae_int8_convrot.safetensors`, `minimax_h3_audio_vae_fp32.safetensors`](https://huggingface.co/Comfy-Org/MiniMax-H3/tree/main/vae) |\n| `loras` | [`MiniMax-H3-Ref2VA-Acc-8Step_comfy.safetensors`](https://huggingface.co/Kijai/MiniMax-H3-experimental/tree/main/loras) (Kijai, 8-step PDD) |\n| `loras` | [`h3_ref_char_replace_v1.safetensors`](https://huggingface.co/aptech0081/h3_ref_char_replace_v1) (the character-swap LoRA) |\n\n## Custom nodes\n\n- **TARA-H3** \u2014 https://github.com/alisson-anjos/TARA-H3 (keeps the motion in time with the source; 50% token drop = faster). Tested on v0.5.1.\n- **ComfyUI-VideoHelperSuite** \u2014 https://github.com/Kosinkadink/ComfyUI-VideoHelperSuite (loads the source video at 24 fps)\n- **H3 Character Swap Prompt** \u2014 https://github.com/Jalen-Brunson/ComfyUI-H3-Character-Swap-Prompt (the prompt node)\n\n## Keep as they are\n\n- `euler` + `simple` + **8 steps**, shift **12 / 3**, no CFG: the 8-step LoRA only works on this schedule.\n- TARA `redistribute` with token drop needs `sageattention` + `triton`, and must not be combined with Model Sparse Attention (sol-attn).\n- The LoRA was trained at 736x416 (0.3 megapixels, the default here) on 3 to 5 second clips. Larger sizes can work on short clips, but at 0.5 megapixels and 5 seconds a test shot kept the original person for its first 2 seconds. If that happens, lower the size.\n"
+    "text": "# H3 Character Swap \u2014 simple flow\n\nReplaces a person in a short video with the character from your pictures. One pass, 8 steps, no upscaler.\n\n1. **Pictures** \u2014 load 1 to 9 pictures of the new character. **Bypass (Ctrl+B) every Load Image you do not use.**\n2. **Source video** \u2014 pick the video. It is read at 24 fps, center-cropped to the size you choose, and it must have a sound track (stereo).\n3. **Size + length** \u2014 the aspect ratio closest to your video, the megapixels, and the seconds (the source must be at least that long).\n4. **Prompt** \u2014 describe the new character and say what each picture is for. The trigger word `ero_swap` is added for you. People who stay as they are go in **other_people**, one per line (`a man`).\n   - **More than one person in the video?** Type where the person to replace is in **character_position**, e.g. `the woman on the left`. The prompt then says `Replace the woman on the left with <Subject 1>.`\n   - **Replacing two people?** Describe the second one in **character_2**, type **character_2_position** (`the woman on the right`), and set **picture_N_belongs_to** to `character 2` for her pictures. **two_character_text** is a short lead-in used only in this case; change its wording to fit your video.\n5. **Run.** The video is saved to `output/video/`.\n\nThe **FINAL PROMPT** preview shows exactly what the model receives. Pictures are numbered `<Picture 1..N>` in the order of the Load Image nodes that are **not** bypassed.\n\n## Files\n\n| Folder | File |\n|---|---|\n| `diffusion_models` | [`minimax_h3_ref2va_int8_convrot.safetensors`](https://huggingface.co/Comfy-Org/MiniMax-H3/tree/main/diffusion_models) (the full ref2va model, not the pruned one) |\n| `text_encoders` | [`qwen3vl_32b_minimax_h3_int8_convrot.safetensors`](https://huggingface.co/Comfy-Org/MiniMax-H3/tree/main/text_encoders) |\n| `vae` | [`minimax_h3_video_vae_int8_convrot.safetensors`, `minimax_h3_audio_vae_fp32.safetensors`](https://huggingface.co/Comfy-Org/MiniMax-H3/tree/main/vae) |\n| `loras` | [`MiniMax-H3-Ref2VA-Acc-8Step_comfy.safetensors`](https://huggingface.co/Kijai/MiniMax-H3-experimental/tree/main/loras) (Kijai, 8-step PDD) |\n| `loras` | [`h3_ref_char_replace_v1.safetensors`](https://huggingface.co/aptech0081/h3_ref_char_replace_v1) (the character-swap LoRA) |\n\n## Custom nodes\n\n- **TARA-H3** \u2014 https://github.com/alisson-anjos/TARA-H3 (keeps the motion in time with the source; 50% token drop = faster). Tested on v0.5.1.\n- **ComfyUI-VideoHelperSuite** \u2014 https://github.com/Kosinkadink/ComfyUI-VideoHelperSuite (loads the source video at 24 fps)\n- **H3 Character Swap Prompt** \u2014 https://github.com/Jalen-Brunson/ComfyUI-H3-Character-Swap-Prompt (the prompt node)\n\n## Keep as they are\n\n- `euler` + `simple` + **8 steps**, shift **12 / 3**, no CFG: the 8-step LoRA only works on this schedule.\n- TARA `redistribute` with token drop needs `sageattention` + `triton`, and must not be combined with Model Sparse Attention (sol-attn).\n- The LoRA was trained at 736x416 (0.3 megapixels, the default here) on 3 to 5 second clips. Larger sizes can work on short clips, but at 0.5 megapixels and 5 seconds a test shot kept the original person for its first 2 seconds. If that happens, lower the size.\n"
    },
    "color": "#432",
    "bgcolor": "#653"
@@ -1019,7 +1019,7 @@
    ],
    "size": [
     320,
-    756.5217391304348
+    748.5217391304348
    ],
    "flags": {},
    "order": 22,
@@ -1791,7 +1791,7 @@
    ],
    "size": [
     480,
-    940
+    1400
    ],
    "flags": {},
    "order": 18,
@@ -2187,6 +2187,244 @@
       "name": "soundscape"
      },
      "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "character_position",
+     "locked": null,
+     "name": "character_position",
+     "nameLocked": null,
+     "removable": null,
+     "shape": 7,
+     "type": "STRING",
+     "widget": {
+      "name": "character_position"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "character_2",
+     "locked": null,
+     "name": "character_2",
+     "nameLocked": null,
+     "removable": null,
+     "shape": 7,
+     "type": "STRING",
+     "widget": {
+      "name": "character_2"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "character_2_pronoun",
+     "locked": null,
+     "name": "character_2_pronoun",
+     "nameLocked": null,
+     "removable": null,
+     "shape": 7,
+     "type": "COMBO",
+     "widget": {
+      "name": "character_2_pronoun"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "character_2_position",
+     "locked": null,
+     "name": "character_2_position",
+     "nameLocked": null,
+     "removable": null,
+     "shape": 7,
+     "type": "STRING",
+     "widget": {
+      "name": "character_2_position"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "picture_1_belongs_to",
+     "locked": null,
+     "name": "picture_1_belongs_to",
+     "nameLocked": null,
+     "removable": null,
+     "shape": 7,
+     "type": "COMBO",
+     "widget": {
+      "name": "picture_1_belongs_to"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "picture_2_belongs_to",
+     "locked": null,
+     "name": "picture_2_belongs_to",
+     "nameLocked": null,
+     "removable": null,
+     "shape": 7,
+     "type": "COMBO",
+     "widget": {
+      "name": "picture_2_belongs_to"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "picture_3_belongs_to",
+     "locked": null,
+     "name": "picture_3_belongs_to",
+     "nameLocked": null,
+     "removable": null,
+     "shape": 7,
+     "type": "COMBO",
+     "widget": {
+      "name": "picture_3_belongs_to"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "picture_4_belongs_to",
+     "locked": null,
+     "name": "picture_4_belongs_to",
+     "nameLocked": null,
+     "removable": null,
+     "shape": 7,
+     "type": "COMBO",
+     "widget": {
+      "name": "picture_4_belongs_to"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "picture_5_belongs_to",
+     "locked": null,
+     "name": "picture_5_belongs_to",
+     "nameLocked": null,
+     "removable": null,
+     "shape": 7,
+     "type": "COMBO",
+     "widget": {
+      "name": "picture_5_belongs_to"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "picture_6_belongs_to",
+     "locked": null,
+     "name": "picture_6_belongs_to",
+     "nameLocked": null,
+     "removable": null,
+     "shape": 7,
+     "type": "COMBO",
+     "widget": {
+      "name": "picture_6_belongs_to"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "picture_7_belongs_to",
+     "locked": null,
+     "name": "picture_7_belongs_to",
+     "nameLocked": null,
+     "removable": null,
+     "shape": 7,
+     "type": "COMBO",
+     "widget": {
+      "name": "picture_7_belongs_to"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "picture_8_belongs_to",
+     "locked": null,
+     "name": "picture_8_belongs_to",
+     "nameLocked": null,
+     "removable": null,
+     "shape": 7,
+     "type": "COMBO",
+     "widget": {
+      "name": "picture_8_belongs_to"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "picture_9_belongs_to",
+     "locked": null,
+     "name": "picture_9_belongs_to",
+     "nameLocked": null,
+     "removable": null,
+     "shape": 7,
+     "type": "COMBO",
+     "widget": {
+      "name": "picture_9_belongs_to"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "two_character_text",
+     "locked": null,
+     "name": "two_character_text",
+     "nameLocked": null,
+     "removable": null,
+     "shape": 7,
+     "type": "STRING",
+     "widget": {
+      "name": "two_character_text"
+     },
+     "link": null
     }
    ],
    "outputs": [
@@ -2212,6 +2450,8 @@
    ],
    "title": "CHARACTER SWAP PROMPT",
    "properties": {
+    "aux_id": "Jalen-Brunson/ComfyUI-H3-Character-Swap-Prompt",
+    "ver": "4bb840dc3ba88c542e5cd27680e77555ca2d899a",
     "Node name for S&R": "H3CharacterSwapPromptSimple",
     "ue_properties": {
      "widget_ue_connectable": {},
@@ -2234,7 +2474,21 @@
     "face + hair",
     "face + hair",
     "Preserve <Video 1>'s scene, background, lighting, framing, camera movement, and action timing. Match its body poses, gestures, head movements, gaze, facial expressions, fluids, and mouth movements throughout the shot. Apply only the character changes specified in subject_definitions.",
-    "<Audio 1> is the entire soundtrack, preserving its voices and their timing; no additional sound is generated."
+    "<Audio 1> is the entire soundtrack, preserving its voices and their timing; no additional sound is generated.",
+    "",
+    "",
+    "auto",
+    "",
+    "character 1",
+    "character 1",
+    "character 1",
+    "character 1",
+    "character 1",
+    "character 1",
+    "character 1",
+    "character 1",
+    "character 1",
+    "two women. Keep both women's faces, hair and the action clear and separate."
    ],
    "widgets_values_named": {
     "trigger_word": "ero_swap",
@@ -2251,19 +2505,33 @@
     "picture_8_role": "face + hair",
     "picture_9_role": "face + hair",
     "description": "Preserve <Video 1>'s scene, background, lighting, framing, camera movement, and action timing. Match its body poses, gestures, head movements, gaze, facial expressions, fluids, and mouth movements throughout the shot. Apply only the character changes specified in subject_definitions.",
-    "soundscape": "<Audio 1> is the entire soundtrack, preserving its voices and their timing; no additional sound is generated."
+    "soundscape": "<Audio 1> is the entire soundtrack, preserving its voices and their timing; no additional sound is generated.",
+    "character_position": "",
+    "character_2": "",
+    "character_2_pronoun": "auto",
+    "character_2_position": "",
+    "picture_1_belongs_to": "character 1",
+    "picture_2_belongs_to": "character 1",
+    "picture_3_belongs_to": "character 1",
+    "picture_4_belongs_to": "character 1",
+    "picture_5_belongs_to": "character 1",
+    "picture_6_belongs_to": "character 1",
+    "picture_7_belongs_to": "character 1",
+    "picture_8_belongs_to": "character 1",
+    "picture_9_belongs_to": "character 1",
+    "two_character_text": "two women. Keep both women's faces, hair and the action clear and separate."
    }
   },
   {
    "id": 17,
    "type": "PreviewAny",
    "pos": [
-    2320,
-    1040
+    2840,
+    40
    ],
    "size": [
-    480,
-    400
+    520,
+    760
    ],
    "flags": {},
    "order": 21,
@@ -5348,7 +5616,7 @@
    "bounding": [
     2300,
     -40,
-    520,
+    1080,
     1500
    ],
    "color": "#3f789e",
