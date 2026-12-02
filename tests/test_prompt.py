@@ -138,5 +138,71 @@ old_call = node.compose("ero_swap", m.DEFAULT_CHARACTER, "auto", "a man", m.DEFA
                         **{f"picture_{i}_role": "face + hair" for i in range(1, 10)} | {"picture_4_role": "face", "picture_7_role": "body"})[0]
 check("a first-release call (none of the new inputs) still gives the first-release prompt", old_call == GOLDEN)
 
+
+
+# ---- labels on the first node, and the current node (H3CharacterSwapPrompt) ------------------
+V1_INPUTS = (["trigger_word", "character", "pronoun", "other_people"] + [f"picture_{i}_role" for i in range(1, 10)]
+             + ["description", "soundscape"] + [f"picture_{i}" for i in range(1, 10)]
+             + ["character_position", "character_2", "character_2_pronoun", "character_2_position"]
+             + [f"picture_{i}_belongs_to" for i in range(1, 10)] + ["two_character_text"])
+flat = {**t["required"], **t["optional"]}
+check("first node: every input still there, same names, same order", list(flat) == V1_INPUTS)
+check("first node: every input has a plain label (no internal names shown)",
+      all(spec[1].get("display_name") and "_" not in spec[1]["display_name"] for spec in flat.values()))
+check("first node: every text box has an example hint",
+      all(spec[1].get("placeholder") for name, spec in flat.items()
+          if spec[0] == "STRING" and name != "trigger_word"))
+check("first node: defaults and dropdown values unchanged",
+      flat["character"][1]["default"] == m.DEFAULT_CHARACTER and flat["picture_3_role"][0] == list(m.ROLE_CHOICES)
+      and flat["picture_3_belongs_to"][0] == ["character 1", "character 2"] and flat["pronoun"][0] == ["auto", "her", "his", "their"])
+
+
+def new_node(character=m.DEFAULT_CHARACTER, replaces="", people="one", other_people="", extra="standard",
+             pictures=(), roles=None, **settings):
+    """Inputs the way ComfyUI hands them to the current node: the two switches arrive as dicts."""
+    second = {k: v for k, v in settings.items() if k in (m.IN_CHARACTER_2, m.IN_REPLACES_2, m.IN_FIRST_PICTURE, m.IN_INTRO)}
+    custom = {k: v for k, v in settings.items() if k not in second}
+    return m.swap_prompt_from_inputs(character, replaces, {"people": people, **second}, other_people,
+                                     {"extra": extra, **custom}, pictures={i: "img" for i in pictures},
+                                     roles=roles or {})[0]
+
+
+check("current node: same golden prompt as the first node (pictures 2, 4, 7)",
+      new_node(other_people="a man", pictures=(2, 4, 7), roles={4: "face", 7: "body"}) == GOLDEN)
+two_inputs = {m.IN_CHARACTER_2: KIRA, m.IN_REPLACES_2: "the woman on the right.", m.IN_FIRST_PICTURE: "Picture 6",
+              m.IN_INTRO: m.DEFAULT_TWO_CHARACTER_TEXT}
+check("current node: same two-character golden prompt (pictures 1, 2 first; 6, 7 second)",
+      new_node(MARA, "the woman on the left", "two", "a man", pictures=(1, 2, 6, 7), roles={2: "face", 7: "body"},
+               **two_inputs) == TWO)
+check("current node: 'Their pictures start at' splits the pictures",
+      "Her face comes exactly from <Picture 3>" in new_node(MARA, people="two", pictures=(1, 2, 3),
+                                                             **{**two_inputs, m.IN_FIRST_PICTURE: "Picture 3"})
+      .split("\n")[2])
+check("current node: second character's inputs are ignored while the switch says one",
+      new_node(other_people="a man", pictures=(2, 4, 7), roles={4: "face", 7: "body"}, **two_inputs) == GOLDEN)
+custom = {m.IN_TRIGGER: "my_trigger", m.IN_PRONOUN: "his", m.IN_DESCRIPTION: "Keep the room.", m.IN_SOUNDSCAPE: "Silence."}
+got = new_node("sam", pictures=(1,), extra="custom", **custom)
+check("current node: Extra settings custom = its trigger word, pronoun and texts are used",
+      "<Subject 1> is my_trigger sam. His face comes" in got and "detailed_description: Keep the room." in got
+      and got.endswith("overall_soundscape: Silence."))
+check("current node: Extra settings standard = built-in values, whatever the hidden boxes held",
+      new_node("sam", pictures=(1,), extra="standard", **custom) == new_node("sam", pictures=(1,)))
+check("current node: custom with its boxes left as they are = standard",
+      new_node(pictures=(1,), extra="custom", **{m.IN_TRIGGER: m.DEFAULT_TRIGGER, m.IN_PRONOUN: "auto",
+               m.IN_PRONOUN_2: "auto", m.IN_DESCRIPTION: m.DEFAULT_DESCRIPTION, m.IN_SOUNDSCAPE: m.DEFAULT_SOUNDSCAPE})
+      == new_node(pictures=(1,)))
+for kwargs, why in ((dict(pictures=()), "no picture connected"),
+                    (dict(character=" . ", pictures=(1,)), "empty New character"),
+                    (dict(people="two", pictures=(1, 6), **{**two_inputs, m.IN_CHARACTER_2: ""}), "two people, second character empty"),
+                    (dict(people="two", pictures=(1, 2), **two_inputs), "two people, nothing connected from Picture 6 on"),
+                    (dict(people="two", pictures=(6, 7), **two_inputs), "two people, nothing connected before Picture 6"),
+                    (dict(people="two", pictures=(1, 6), **{**two_inputs, m.IN_FIRST_PICTURE: "Picture 1"}), "pictures start at Picture 1")):
+    try:
+        new_node(**kwargs)
+        check("current node: " + why + " raises", False)
+    except ValueError as e:
+        check("current node: " + why + " raises, in the node's own words",
+              "belongs_to" not in str(e) and "character_2" not in str(e))
+
 print("\n%s" % ("ALL PASSED" if not failed else f"{failed} FAILED"))
 sys.exit(1 if failed else 0)

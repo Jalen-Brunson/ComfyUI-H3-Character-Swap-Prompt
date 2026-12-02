@@ -1,6 +1,6 @@
 # H3 Character Swap Prompt
 
-One ComfyUI node that writes the structured MiniMax H3 prompt for the
+A ComfyUI node that writes the structured MiniMax H3 prompt for the
 [H3 character-swap LoRA](https://huggingface.co/aptech0081/h3_ref_char_replace_v1)
 (trigger word `ero_swap`). No dependencies.
 
@@ -14,26 +14,32 @@ git clone https://github.com/Jalen-Brunson/ComfyUI-H3-Character-Swap-Prompt
 Restart ComfyUI. The node needs a ComfyUI version with native MiniMax H3 support
 (*MiniMax H3 Reference to Video*).
 
-**H3 Character Swap Prompt (simple)** (`conditioning/minimax`)
+**H3 Character Swap Prompt** (`conditioning/minimax`)
 
-| Input | What it is |
+| On the node | What it is |
 |---|---|
-| `trigger_word` | The LoRA's trigger word. Put in front of the character text for you; never added twice. |
-| `character` | The new character in words: name or "a woman", hair, clothes, build, accessories. |
-| `pronoun` | `auto` reads it from the character text (woman/she → her, man/he → his). |
-| `other_people` | People in the source video who are **not** replaced, one per line (`a man`). |
-| `picture_N_role` | What picture N is used for: `face + hair`, `face`, `hair`, `body`, `face + body`, `hair + body`, `outfit`, `appearance` (whole look except the face). |
-| `description` | What the result keeps from the source video. The default asks for the same scene, camera, motion and mouth movements. |
-| `soundscape` | The sound line. The default keeps the source soundtrack (`<Audio 1>`). |
-| `picture_1` … `picture_9` | Connect the **same** pictures here and to *MiniMax H3 Reference to Video*. |
-| `character_position` | Optional. Where the person to replace is, e.g. `the woman on the left`. Adds `Replace the woman on the left with <Subject 1>.` to the description. |
-| `character_2` | Optional. A **second** new character, to replace two people at once. Empty = one character. |
-| `character_2_pronoun` | Pronoun for the second character. |
-| `character_2_position` | Optional. Where the second person to replace is, e.g. `the woman on the right`. |
-| `picture_N_belongs_to` | Which character picture N shows: `character 1` or `character 2`. |
-| `two_character_text` | A lead-in used only with two characters, written before the `Replace …` sentences. The trigger word is put in front for you. Empty = no lead-in. |
+| `Picture 1` … `Picture 9` | Connect the **same** pictures here and to *MiniMax H3 Reference to Video*. |
+| `New character` | The new character in words: name or "a woman", hair, clothes, build, accessories. The trigger word is added for you. |
+| `Who they replace` | Where the person to replace is, e.g. `the woman on the left`. Leave empty for a solo video. |
+| `People to replace` | `one`, or `two` to replace two people at once. `two` shows the second character's inputs (below). |
+| `People who stay` | People in the source video who are **not** replaced, one per line (`a man`). |
+| `Picture N is used for` | `face + hair`, `face`, `hair`, `body`, `face + body`, `hair + body`, `outfit`, `appearance` (whole look except the face). Ignored while that picture is not connected. |
+| `Extra settings` | `standard` uses the built-in values. `custom` shows the trigger word, the pronouns, the "keep from the source video" text and the sound text so you can change them. |
+
+Shown when `People to replace` is `two`:
+
+| On the node | What it is |
+|---|---|
+| `Second new character` | The second new character, described like the first. |
+| `Who the second one replaces` | e.g. `the woman on the right`. |
+| `Their pictures start at` | Pictures before this input show the first character; this one and every one after it show the second. `Picture 6` = pictures 1–5 first character, 6–9 second. |
+| `Two-person intro line` | A short lead-in written before the `Replace …` sentences. Change it to fit your video. Empty = none. |
 
 Output `prompt` goes into the `prompt` input of the core **MiniMax H3 Reference to Video** node.
+
+**H3 Character Swap Prompt (simple)** is the first version of the node. It is kept so saved workflows
+keep loading (its inputs now carry the same plain labels) and it writes the same text; new workflows
+should use the node above.
 
 ## Picture numbers
 
@@ -64,36 +70,37 @@ overall_soundscape: <Audio 1> is the entire soundtrack, preserving its voices an
 
 ## More than one person in the video
 
-**One person is replaced, others stay.** List the people who stay in `other_people`, and type where
-the person to replace is in `character_position`:
+**One person is replaced, others stay.** List the people who stay in `People who stay`, and type where
+the person to replace is in `Who they replace`:
 
 ```
-character_position:  the woman on the left
+Who they replace:  the woman on the left
 ```
 
-The description then ends with `Replace the woman on the left with <Subject 1>.`
+The prompt then ends with `Replace the woman on the left with <Subject 1>.`
 
-**Two people are replaced.** Describe the second character in `character_2`, give both a position,
-and set `picture_N_belongs_to` to `character 2` for the second character's pictures (for example
-pictures 1–5 for the first character and 6–9 for the second). The description then ends with:
+**Two people are replaced.** Set `People to replace` to `two`, describe the second character, give both
+a position, and plug the pictures in by character: the first character's pictures into the lower
+inputs, the second character's from `Their pictures start at` on (for example pictures 1–5 and 6–9).
+The prompt then ends with:
 
 ```
 ero_swap, two women. Keep both women's faces, hair and the action clear and separate. Replace the woman on the left with <Subject 1>. Replace the woman on the right with <Subject 2>.
 ```
 
-The first sentence pair is `two_character_text`; change it to fit your video ("a man and a woman",
-"two women, both in the foreground"). The second character becomes `<Subject 2>` and the people in
-`other_people` start at `<Subject 3>`. A sentence you already typed in `description` is not added
-a second time.
-
-Workflows saved with the first release keep working: the new inputs are added at the end and
-start at their defaults (one character, no position).
+The first sentence pair is the `Two-person intro line`; change it to fit your video ("a man and a
+woman", "two women, both in the foreground"). The second character becomes `<Subject 2>` and the
+people in `People who stay` start at `<Subject 3>`. A sentence you already typed in the "keep from the
+source video" text is not added a second time.
 
 ## Example workflow
 
-`example_workflows/H3 Character Swap LoRA - Simple.json`: pictures (1–9) + source video + this
+`example_workflows/H3 Character Swap LoRA v1.1 - Simple.json`: pictures (1–9) + source video + this
 prompt node → native 8-step PDD with TARA-H3 (redistribute, 50% token drop) → video. No upscaler.
-The READ ME note inside the workflow lists every model file with its download link.
+It loads the v1.1 LoRA (`h3_ref_char_replace_v1.1.safetensors`). The READ ME note inside the workflow
+lists every model file with its download link.
+
+`example_workflows/archive/` holds the first workflow (v1 LoRA, first version of the node).
 
 It also needs:
 

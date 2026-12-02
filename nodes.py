@@ -1,11 +1,17 @@
-"""H3 Character Swap Prompt (simple).
+"""H3 Character Swap Prompt.
 
 Writes the five-section MiniMax H3 reference prompt for a character swap:
 
     subject_definitions / summary / retention_analysis /
     detailed_description / overall_soundscape
 
-The node has nine optional picture inputs. Pictures are numbered in the order
+Two nodes write the same text:
+
+    H3CharacterSwapPrompt        the current node: plain labels, one row per picture, the
+                                 second character behind a one / two switch
+    H3CharacterSwapPromptSimple  the first node, kept so saved workflows keep loading
+
+Each node has nine optional picture inputs. Pictures are numbered in the order
 of the CONNECTED inputs (1..N, gaps closed), which is the same numbering the
 core "MiniMax H3 Reference to Video" node gives its connected ref_image
 sockets, so <Picture N> in the text always points at the right image.
@@ -42,6 +48,27 @@ DEFAULT_SOUNDSCAPE = ("<Audio 1> is the entire soundtrack, preserving its voices
 DEFAULT_TWO_CHARACTER_TEXT = ("two women. Keep both women's faces, hair and the action "
                               "clear and separate.")
 OWNER_CHOICES = {"character 1": 1, "character 2": 2}
+
+# the current node: pictures from this socket on belong to the second character
+PICTURE_START_CHOICES = [f"Picture {i}" for i in range(2, MAX_PICTURES + 1)]
+DEFAULT_PICTURE_START = "Picture 6"
+PRONOUN_CHOICES = ["auto", "her", "his", "their"]
+
+HINT_CHARACTER = ("Describe the new character: a name or \"a woman\", hair, clothes, build, "
+                  "accessories.\nExample: mara with brown hair in a ponytail. She is wearing a "
+                  "red dress.")
+HINT_CHARACTER_2 = ("Describe the SECOND new character the same way.\nExample: kira with short "
+                    "blonde hair. She is wearing a green coat.")
+HINT_OTHER_PEOPLE = ("People who stay as they are (NOT replaced), one per line.\nExample: a man\n"
+                     "Leave empty for a solo video.")
+HINT_POSITION = "e.g. the woman on the left (empty = solo video)"
+HINT_POSITION_2 = "e.g. the woman on the right"
+HINT_DESCRIPTION = "What the result keeps from the source video. Empty = the built-in text."
+HINT_SOUNDSCAPE = "The sound line. Empty = keep the source video's soundtrack."
+HINT_INTRO = "Short line written before the 'Replace ...' sentences. Empty = none."
+ROLE_TOOLTIP = ("face + hair = face and hairstyle from this picture; face = face only (hair comes "
+                "from another picture or the text); body = body type and build only; outfit = "
+                "clothes only; appearance = the whole look except the face.")
 
 _PRONOUNS = {"her": "Her", "his": "His", "their": "Their"}
 
@@ -124,7 +151,7 @@ def build_prompt(trigger_word, character, picture_roles, other_people="",
             raise ValueError(f"H3 Character Swap Prompt: unknown picture role {label!r}; "
                              f"expected one of {list(ROLE_CHOICES)}")
     if not _one_line(character):
-        raise ValueError("H3 Character Swap Prompt: 'character' is empty. Describe the new "
+        raise ValueError("H3 Character Swap Prompt: 'New character' is empty. Describe the new "
                          "character, e.g. \"mara with brown hair in a ponytail. She is "
                          "wearing a red dress.\"")
     if not picture_roles:
@@ -135,12 +162,12 @@ def build_prompt(trigger_word, character, picture_roles, other_people="",
     two = bool(_one_line(character_2))
     if not two and 2 in owners:
         raise ValueError("H3 Character Swap Prompt: a connected picture is set to "
-                         "'character 2', but character_2 is empty. Describe the second "
-                         "character, or set that picture back to 'character 1'.")
+                         "'character 2', but 'Second new character' is empty. Describe the "
+                         "second character, or set that picture back to 'character 1'.")
     if two and 2 not in owners:
-        raise ValueError("H3 Character Swap Prompt: character_2 has no picture. Set "
-                         "picture_N_belongs_to to 'character 2' for her pictures. A person "
-                         "who is NOT replaced goes in other_people instead.")
+        raise ValueError("H3 Character Swap Prompt: the second new character has no "
+                         "picture. Set 'Picture N shows' to 'character 2' for their pictures. "
+                         "A person who is NOT replaced goes in 'People who stay' instead.")
     if 1 not in owners:
         raise ValueError("H3 Character Swap Prompt: every connected picture is set to "
                          "'character 2'. The first character needs at least one picture.")
@@ -263,61 +290,115 @@ def build_prompt(trigger_word, character, picture_roles, other_people="",
             "overall_soundscape: " + sound)
 
 
+def compose_swap_prompt(connected, roles, character, replaces="", other_people="", second=None,
+                        trigger_word=DEFAULT_TRIGGER, pronoun="auto", description="",
+                        soundscape=""):
+    """The current node's inputs -> (prompt, one log line).
+
+    connected: socket numbers (1..9) of the connected pictures, ascending.
+    roles: one dropdown label per connected picture, same order.
+    second: None for one new character, else a dict with character, replaces,
+            first_picture (socket number: pictures from there on are the second
+            character's), pronoun, intro (None = the default lead-in, '' = none)."""
+    connected, roles = list(connected), list(roles)
+    if not _one_line(character):
+        raise ValueError("H3 Character Swap Prompt: 'New character' is empty. Describe the new "
+                         "character, e.g. \"mara with brown hair in a ponytail. She is wearing "
+                         "a red dress.\"")
+    owners = [1] * len(connected)
+    extra = {}
+    if second is not None:
+        if not _one_line(second.get("character")):
+            raise ValueError("H3 Character Swap Prompt: 'People to replace' is set to two, but "
+                             "'Second new character' is empty. Describe the second character, "
+                             "or set 'People to replace' back to one.")
+        first = int(second.get("first_picture") or 0)
+        if not 2 <= first <= MAX_PICTURES:
+            raise ValueError("H3 Character Swap Prompt: 'Second one's pictures start at' must "
+                             f"be Picture 2 to Picture {MAX_PICTURES}, got {first!r}")
+        owners = [2 if i >= first else 1 for i in connected]
+        if connected and 2 not in owners:
+            raise ValueError("H3 Character Swap Prompt: the second new character has no "
+                             f"picture. Their pictures start at Picture {first}, but nothing "
+                             f"is connected from Picture {first} on. Connect their pictures "
+                             "there, or lower 'Second one's pictures start at'.")
+        if connected and 1 not in owners:
+            raise ValueError("H3 Character Swap Prompt: the first new character has no "
+                             f"picture. The second one's pictures start at Picture {first}, "
+                             "and nothing is connected before it. Connect the first "
+                             "character's pictures to the lower-numbered inputs, or raise "
+                             "'Second one's pictures start at'.")
+        extra = dict(character_2=second["character"], pronoun_2=second.get("pronoun", "auto"),
+                     position_2=second.get("replaces", ""),
+                     two_character_text=second.get("intro"))
+    prompt = build_prompt(trigger_word, character, roles, other_people, description, soundscape,
+                          pronoun, position=replaces, picture_owners=owners, **extra)
+    numbering = ", ".join(
+        f"Picture {i} = <Picture {n}> ({role}" + (f", character {owner}" if second else "") + ")"
+        for n, (i, role, owner) in enumerate(zip(connected, roles, owners), 1))
+    return prompt, f"{len(connected)} picture(s): {numbering}"
+
+
 class H3CharacterSwapPromptSimple:
+    """The first node. Its inputs keep their names and order (saved workflows store widget
+    values by position); only the labels, hints and the advanced flag were added."""
+
     @classmethod
     def INPUT_TYPES(cls):
         roles = list(ROLE_CHOICES)
         required = {
             "trigger_word": ("STRING", {
-                "default": DEFAULT_TRIGGER,
+                "default": DEFAULT_TRIGGER, "display_name": "LoRA trigger word", "advanced": True,
                 "tooltip": "The LoRA's trigger word. It is put in front of the character "
                            "text for you (not added twice if you already typed it). "
                            "Empty = no trigger word.",
             }),
             "character": ("STRING", {
                 "default": DEFAULT_CHARACTER, "multiline": True, "dynamicPrompts": False,
+                "display_name": "New character", "placeholder": HINT_CHARACTER,
                 "tooltip": "The NEW character in words: a name or 'a woman', hair, clothes, "
                            "build, accessories. Example: \"mara with brown hair half up in "
                            "a claw clip. She's wearing a black dress. She has large hoop "
                            "earrings.\" Say what the pictures cannot show (clothes for this "
                            "scene, hairstyle for this scene).",
             }),
-            "pronoun": (["auto", "her", "his", "their"], {
-                "default": "auto",
+            "pronoun": (PRONOUN_CHOICES, {
+                "default": "auto", "display_name": "Pronoun", "advanced": True,
                 "tooltip": "Used in 'Her face comes exactly from <Picture 1>'. auto = picked "
                            "from the character text (woman/she -> her, man/he -> his, "
                            "otherwise their).",
             }),
             "other_people": ("STRING", {
                 "default": "", "multiline": True, "dynamicPrompts": False,
+                "display_name": "People who stay", "placeholder": HINT_OTHER_PEOPLE,
                 "tooltip": "People in the source video who are NOT replaced, one per line, "
-                           "e.g. 'a man'. Each becomes <Subject 2>, <Subject 3>, ... and "
-                           "stays as in the source. Leave empty for a solo video.",
+                           "e.g. 'a man'. Each becomes the next <Subject N> and stays as in "
+                           "the source. Leave empty for a solo video.",
             }),
         }
         for i in range(1, MAX_PICTURES + 1):
             required[f"picture_{i}_role"] = (roles, {
-                "default": roles[0],
-                "tooltip": f"What the picture connected to picture_{i} is used for. "
-                           "face + hair = face and hairstyle from this picture; face = face "
-                           "only (hair comes from another picture or the text); body = body "
-                           "type and build only; outfit = clothes only; appearance = the "
-                           "whole look except the face. Ignored while picture_"
-                           f"{i} is not connected.",
+                "default": roles[0], "display_name": f"Picture {i} is used for",
+                "tooltip": f"What Picture {i} is used for. " + ROLE_TOOLTIP +
+                           f" Ignored while Picture {i} is not connected.",
             })
         required["description"] = ("STRING", {
             "default": DEFAULT_DESCRIPTION, "multiline": True, "dynamicPrompts": False,
+            "display_name": "Keep from the source video", "placeholder": HINT_DESCRIPTION,
+            "advanced": True,
             "tooltip": "What the result keeps from the source video (<Video 1>). The default "
                        "text asks for the same scene, camera, motion and mouth movements with "
                        "only the character changed. Empty = the default text.",
         })
         required["soundscape"] = ("STRING", {
             "default": DEFAULT_SOUNDSCAPE, "multiline": True, "dynamicPrompts": False,
+            "display_name": "Sound", "placeholder": HINT_SOUNDSCAPE, "advanced": True,
             "tooltip": "The sound line. The default keeps the source video's soundtrack "
                        "(<Audio 1>). Empty = the default text.",
         })
         optional = {
             f"picture_{i}": ("IMAGE", {
+                "display_name": f"Picture {i}",
                 "tooltip": "Connect the SAME picture here and to MiniMax H3 Reference to "
                            "Video. Only tells this node the picture exists; pictures are "
                            "numbered <Picture 1..N> in the order of the connected inputs. "
@@ -327,35 +408,39 @@ class H3CharacterSwapPromptSimple:
         # Everything below was added after the first release. It is appended LAST (saved
         # workflows store widget values by position) and optional (old API prompts stay valid).
         optional["character_position"] = ("STRING", {
-            "default": "",
+            "default": "", "display_name": "Who they replace", "placeholder": HINT_POSITION,
             "tooltip": "Where the person to replace is in the source video, e.g. 'the woman "
                        "on the left'. Adds 'Replace the woman on the left with <Subject 1>.' "
                        "to the description. Empty = no sentence (fine for a solo video).",
         })
         optional["character_2"] = ("STRING", {
             "default": "", "multiline": True, "dynamicPrompts": False,
-            "tooltip": "A SECOND new character, to replace two people at once. Describe her "
+            "display_name": "Second new character", "placeholder": HINT_CHARACTER_2,
+            "advanced": True,
+            "tooltip": "A SECOND new character, to replace two people at once. Describe them "
                        "like the first one; the trigger word is added for you. Then set "
-                       "picture_N_belongs_to to 'character 2' for her pictures. Empty = one "
-                       "character (people who stay as they are go in other_people).",
+                       "'Picture N shows' to 'character 2' for their pictures. Empty = one "
+                       "character (people who stay as they are go in 'People who stay').",
         })
-        optional["character_2_pronoun"] = (["auto", "her", "his", "their"], {
-            "default": "auto",
-            "tooltip": "Pronoun for the second character (see pronoun).",
+        optional["character_2_pronoun"] = (PRONOUN_CHOICES, {
+            "default": "auto", "display_name": "Second one's pronoun", "advanced": True,
+            "tooltip": "Pronoun for the second character (see Pronoun).",
         })
         optional["character_2_position"] = ("STRING", {
-            "default": "",
+            "default": "", "display_name": "Who the second one replaces",
+            "placeholder": HINT_POSITION_2, "advanced": True,
             "tooltip": "Where the second person to replace is, e.g. 'the woman on the right'. "
                        "Adds 'Replace the woman on the right with <Subject 2>.'",
         })
         for i in range(1, MAX_PICTURES + 1):
             optional[f"picture_{i}_belongs_to"] = (list(OWNER_CHOICES), {
-                "default": "character 1",
-                "tooltip": f"Which character the picture connected to picture_{i} shows. "
-                           f"Ignored while picture_{i} is not connected.",
+                "default": "character 1", "display_name": f"Picture {i} shows", "advanced": True,
+                "tooltip": f"Which new character Picture {i} shows. Only matters when two "
+                           f"people are replaced. Ignored while Picture {i} is not connected.",
             })
         optional["two_character_text"] = ("STRING", {
             "default": DEFAULT_TWO_CHARACTER_TEXT, "multiline": True, "dynamicPrompts": False,
+            "display_name": "Two-person intro line", "placeholder": HINT_INTRO, "advanced": True,
             "tooltip": "Only used with two characters: a lead-in written into the description "
                        "before the 'Replace ...' sentences. The trigger word is put in front "
                        "for you. Change the wording to fit your video ('two women, both in the "
@@ -367,7 +452,10 @@ class H3CharacterSwapPromptSimple:
     RETURN_NAMES = ("prompt",)
     FUNCTION = "compose"
     CATEGORY = "conditioning/minimax"
-    DESCRIPTION = ("Writes the structured MiniMax H3 prompt for a character-swap LoRA: the "
+    DEPRECATED = True          # still loads and runs; "H3 Character Swap Prompt" replaces it
+    DESCRIPTION = ("The first version of this node, kept so saved workflows keep working. New "
+                   "workflows: use 'H3 Character Swap Prompt'. Writes the structured MiniMax "
+                   "H3 prompt for a character-swap LoRA: the "
                    "trigger word, the new character, which reference picture supplies the "
                    "face / hair / body, and the keep-everything-else description. Optional: "
                    "where the replaced person is ('the woman on the left') and a second "
@@ -385,7 +473,7 @@ class H3CharacterSwapPromptSimple:
         for i in connected:
             choice = kw.get(f"picture_{i}_belongs_to", "character 1")
             if choice not in OWNER_CHOICES:
-                raise ValueError(f"H3 Character Swap Prompt: picture_{i}_belongs_to is "
+                raise ValueError(f"H3 Character Swap Prompt: 'Picture {i} shows' is "
                                  f"{choice!r}; expected one of {list(OWNER_CHOICES)}")
             owners.append(OWNER_CHOICES[choice])
         prompt = build_prompt(trigger_word, character, roles, other_people,
@@ -403,3 +491,198 @@ class H3CharacterSwapPromptSimple:
 
 NODE_CLASS_MAPPINGS = {"H3CharacterSwapPromptSimple": H3CharacterSwapPromptSimple}
 NODE_DISPLAY_NAME_MAPPINGS = {"H3CharacterSwapPromptSimple": "H3 Character Swap Prompt (simple)"}
+
+
+# ---- the current node -------------------------------------------------------------------
+# Two switches show and hide inputs with ComfyUI's own "dynamic combo" (newer node API only):
+# "People to replace" (one / two) and "Extra settings" (standard / custom). The frontend labels
+# an input revealed by a switch with its id, so those ids are written as the labels themselves.
+# Without that API (tests outside ComfyUI, an old ComfyUI) the first node above still registers.
+IN_CHARACTER_2 = "Second new character"
+IN_REPLACES_2 = "Who the second one replaces"
+IN_FIRST_PICTURE = "Their pictures start at"
+IN_INTRO = "Two-person intro line"
+IN_TRIGGER = "LoRA trigger word"
+IN_PRONOUN = "Pronoun"
+IN_PRONOUN_2 = "Pronoun of the second one"
+IN_DESCRIPTION = "Keep from the source video"
+IN_SOUNDSCAPE = "Sound"
+
+
+def swap_prompt_from_inputs(character, replaces="", people=None, other_people="", extra=None,
+                            pictures=None, roles=None):
+    """The current node's inputs, as ComfyUI hands them over -> (prompt, one log line).
+
+    people: {"people": "one"} or {"people": "two", <the second character's inputs>}
+    extra:  {"extra": "standard"} or {"extra": "custom", <trigger word, pronouns, texts>}
+    pictures: {1..9: connected or not}, roles: {1..9: dropdown label}"""
+    people, extra = dict(people or {}), dict(extra or {})
+    pictures, roles = pictures or {}, roles or {}
+    connected = [i for i in range(1, MAX_PICTURES + 1) if pictures.get(i) is not None]
+    custom = extra.get("extra") == "custom"
+
+    def setting(key, default):
+        return extra.get(key, default) if custom else default
+
+    second = None
+    if people.get("people") == "two":
+        start = people.get(IN_FIRST_PICTURE, DEFAULT_PICTURE_START)
+        if start not in PICTURE_START_CHOICES:
+            raise ValueError(f"H3 Character Swap Prompt: '{IN_FIRST_PICTURE}' is {start!r}; "
+                             f"expected one of {PICTURE_START_CHOICES}")
+        second = dict(character=people.get(IN_CHARACTER_2, ""),
+                      replaces=people.get(IN_REPLACES_2, ""),
+                      first_picture=int(start.split()[-1]),
+                      pronoun=setting(IN_PRONOUN_2, "auto"),
+                      intro=people.get(IN_INTRO, DEFAULT_TWO_CHARACTER_TEXT))
+    return compose_swap_prompt(
+        connected, [roles.get(i, "face + hair") for i in connected], character, replaces,
+        other_people, second, setting(IN_TRIGGER, DEFAULT_TRIGGER), setting(IN_PRONOUN, "auto"),
+        setting(IN_DESCRIPTION, ""), setting(IN_SOUNDSCAPE, ""))
+
+
+try:
+    from comfy_api.latest import io as _io
+    if not hasattr(_io, "DynamicCombo"):
+        _io = None
+except Exception:
+    _io = None
+
+if _io is not None:
+    class H3CharacterSwapPrompt(_io.ComfyNode):
+        @classmethod
+        def define_schema(cls):
+            io = _io
+            second = [
+                io.String.Input(
+                    IN_CHARACTER_2, multiline=True, default="", placeholder=HINT_CHARACTER_2,
+                    dynamic_prompts=False,
+                    tooltip="The SECOND new character, described like the first one. The "
+                            "trigger word is added for you. They become <Subject 2>."),
+                io.String.Input(
+                    IN_REPLACES_2, default="", placeholder=HINT_POSITION_2,
+                    tooltip="Where the second person to replace is, e.g. 'the woman on the "
+                            "right'. Adds 'Replace the woman on the right with <Subject 2>.'"),
+                io.Combo.Input(
+                    IN_FIRST_PICTURE, options=PICTURE_START_CHOICES,
+                    default=DEFAULT_PICTURE_START,
+                    tooltip="Pictures BEFORE this input show the first new character; this "
+                            "input and every one after it show the second. Example: Picture 6 "
+                            "= Pictures 1-5 are the first character, 6-9 the second. So plug "
+                            "the first character's pictures into the lower numbers."),
+                io.String.Input(
+                    IN_INTRO, multiline=True, default=DEFAULT_TWO_CHARACTER_TEXT,
+                    placeholder=HINT_INTRO, dynamic_prompts=False,
+                    tooltip="A lead-in written into the prompt before the 'Replace ...' "
+                            "sentences. The trigger word is put in front for you. Change the "
+                            "wording to fit your video ('a man and a woman', 'two women, both "
+                            "in the foreground'). Empty = no lead-in."),
+            ]
+            custom = [
+                io.String.Input(
+                    IN_TRIGGER, default=DEFAULT_TRIGGER,
+                    tooltip="The LoRA's trigger word. It is put in front of the character "
+                            "text for you (not added twice if you already typed it). Empty = "
+                            "no trigger word."),
+                io.Combo.Input(
+                    IN_PRONOUN, options=PRONOUN_CHOICES, default="auto",
+                    tooltip="Used in 'Her face comes exactly from <Picture 1>'. auto = picked "
+                            "from the character text (woman/she -> her, man/he -> his, "
+                            "otherwise their)."),
+                io.Combo.Input(
+                    IN_PRONOUN_2, options=PRONOUN_CHOICES, default="auto",
+                    tooltip="The same for the second new character. Only used when 'People "
+                            "to replace' is two."),
+                io.String.Input(
+                    IN_DESCRIPTION, multiline=True, default=DEFAULT_DESCRIPTION,
+                    placeholder=HINT_DESCRIPTION, dynamic_prompts=False,
+                    tooltip="What the result keeps from the source video (<Video 1>). The "
+                            "built-in text asks for the same scene, camera, motion and mouth "
+                            "movements with only the character changed. Empty = the built-in "
+                            "text."),
+                io.String.Input(
+                    IN_SOUNDSCAPE, multiline=True, default=DEFAULT_SOUNDSCAPE,
+                    placeholder=HINT_SOUNDSCAPE, dynamic_prompts=False,
+                    tooltip="The sound line. The built-in text keeps the source video's "
+                            "soundtrack (<Audio 1>). Empty = the built-in text."),
+            ]
+            inputs = [
+                io.Image.Input(
+                    f"picture_{i}", display_name=f"Picture {i}", optional=True,
+                    tooltip="Connect the SAME picture here and to MiniMax H3 Reference to "
+                            "Video. Only tells this node the picture exists; pictures are "
+                            "numbered <Picture 1..N> in the order of the connected inputs. "
+                            "Bypass or disconnect a Load Image node to leave it out.")
+                for i in range(1, MAX_PICTURES + 1)
+            ]
+            inputs += [
+                io.String.Input(
+                    "character", display_name="New character", multiline=True,
+                    default=DEFAULT_CHARACTER, placeholder=HINT_CHARACTER, dynamic_prompts=False,
+                    tooltip="The NEW character in words: a name or 'a woman', hair, clothes, "
+                            "build, accessories. Example: \"mara with brown hair half up in a "
+                            "claw clip. She's wearing a black dress. She has large hoop "
+                            "earrings.\" Say what the pictures cannot show (clothes for this "
+                            "scene, hairstyle for this scene). The trigger word is added for "
+                            "you."),
+                io.String.Input(
+                    "replaces", display_name="Who they replace", default="",
+                    placeholder=HINT_POSITION,
+                    tooltip="Where the person to replace is in the source video, e.g. 'the "
+                            "woman on the left'. Adds 'Replace the woman on the left with "
+                            "<Subject 1>.' to the prompt. Leave empty for a solo video."),
+                io.DynamicCombo.Input(
+                    "people", display_name="People to replace",
+                    options=[io.DynamicCombo.Option("one", []),
+                             io.DynamicCombo.Option("two", second)],
+                    tooltip="one = one new character. two = replace two people at once: the "
+                            "inputs for the second new character appear below."),
+                io.String.Input(
+                    "other_people", display_name="People who stay", multiline=True, default="",
+                    placeholder=HINT_OTHER_PEOPLE, dynamic_prompts=False,
+                    tooltip="People in the source video who are NOT replaced, one per line, "
+                            "e.g. 'a man'. They stay as in the source. Leave empty for a solo "
+                            "video."),
+            ]
+            inputs += [
+                io.Combo.Input(
+                    f"picture_{i}_role", options=list(ROLE_CHOICES), default=list(ROLE_CHOICES)[0],
+                    display_name=f"Picture {i} is used for",
+                    tooltip=f"What Picture {i} is used for. " + ROLE_TOOLTIP +
+                            f" Ignored while Picture {i} is not connected.")
+                for i in range(1, MAX_PICTURES + 1)
+            ]
+            inputs.append(io.DynamicCombo.Input(
+                "extra", display_name="Extra settings",
+                options=[io.DynamicCombo.Option("standard", []),
+                         io.DynamicCombo.Option("custom", custom)],
+                tooltip=f"standard = trigger word {DEFAULT_TRIGGER}, pronouns picked from the "
+                        "character text, and the built-in 'keep everything else' and sound "
+                        "text. custom = shows these settings below so you can change them. "
+                        "Back on standard, the built-in values are used again."))
+            return io.Schema(
+                node_id="H3CharacterSwapPrompt",
+                display_name="H3 Character Swap Prompt",
+                category="conditioning/minimax",
+                description="Writes the structured MiniMax H3 prompt for a character-swap "
+                            "LoRA. Describe the new character, say who they replace, and pick "
+                            "what each connected picture is used for (face, hair, body, "
+                            "outfit). Set 'People to replace' to two to swap two people at "
+                            "once. Connect 'prompt' to MiniMax H3 Reference to Video, and the "
+                            "SAME pictures to both nodes.",
+                inputs=inputs,
+                outputs=[io.String.Output(display_name="prompt")],
+            )
+
+        @classmethod
+        def execute(cls, character, people=None, replaces="", other_people="", extra=None, **kw):
+            numbers = range(1, MAX_PICTURES + 1)
+            prompt, line = swap_prompt_from_inputs(
+                character, replaces, people, other_people, extra,
+                pictures={i: kw.get(f"picture_{i}") for i in numbers},
+                roles={i: kw.get(f"picture_{i}_role", "face + hair") for i in numbers})
+            print(f"[H3CharacterSwapPrompt] {line}")
+            return _io.NodeOutput(prompt)
+
+    NODE_CLASS_MAPPINGS["H3CharacterSwapPrompt"] = H3CharacterSwapPrompt
+    NODE_DISPLAY_NAME_MAPPINGS["H3CharacterSwapPrompt"] = "H3 Character Swap Prompt"
