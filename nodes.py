@@ -341,14 +341,14 @@ def compose_swap_prompt(connected, roles, character, replaces="", other_people="
 
 class H3CharacterSwapPromptSimple:
     """The first node. Its inputs keep their names and order (saved workflows store widget
-    values by position); only the labels, hints and the advanced flag were added."""
+    values by position); only the labels and the example hints were added."""
 
     @classmethod
     def INPUT_TYPES(cls):
         roles = list(ROLE_CHOICES)
         required = {
             "trigger_word": ("STRING", {
-                "default": DEFAULT_TRIGGER, "display_name": "LoRA trigger word", "advanced": True,
+                "default": DEFAULT_TRIGGER, "display_name": "LoRA trigger word",
                 "tooltip": "The LoRA's trigger word. It is put in front of the character "
                            "text for you (not added twice if you already typed it). "
                            "Empty = no trigger word.",
@@ -363,7 +363,7 @@ class H3CharacterSwapPromptSimple:
                            "scene, hairstyle for this scene).",
             }),
             "pronoun": (PRONOUN_CHOICES, {
-                "default": "auto", "display_name": "Pronoun", "advanced": True,
+                "default": "auto", "display_name": "Pronoun",
                 "tooltip": "Used in 'Her face comes exactly from <Picture 1>'. auto = picked "
                            "from the character text (woman/she -> her, man/he -> his, "
                            "otherwise their).",
@@ -385,14 +385,13 @@ class H3CharacterSwapPromptSimple:
         required["description"] = ("STRING", {
             "default": DEFAULT_DESCRIPTION, "multiline": True, "dynamicPrompts": False,
             "display_name": "Keep from the source video", "placeholder": HINT_DESCRIPTION,
-            "advanced": True,
             "tooltip": "What the result keeps from the source video (<Video 1>). The default "
                        "text asks for the same scene, camera, motion and mouth movements with "
                        "only the character changed. Empty = the default text.",
         })
         required["soundscape"] = ("STRING", {
             "default": DEFAULT_SOUNDSCAPE, "multiline": True, "dynamicPrompts": False,
-            "display_name": "Sound", "placeholder": HINT_SOUNDSCAPE, "advanced": True,
+            "display_name": "Sound", "placeholder": HINT_SOUNDSCAPE,
             "tooltip": "The sound line. The default keeps the source video's soundtrack "
                        "(<Audio 1>). Empty = the default text.",
         })
@@ -416,31 +415,30 @@ class H3CharacterSwapPromptSimple:
         optional["character_2"] = ("STRING", {
             "default": "", "multiline": True, "dynamicPrompts": False,
             "display_name": "Second new character", "placeholder": HINT_CHARACTER_2,
-            "advanced": True,
             "tooltip": "A SECOND new character, to replace two people at once. Describe them "
                        "like the first one; the trigger word is added for you. Then set "
                        "'Picture N shows' to 'character 2' for their pictures. Empty = one "
                        "character (people who stay as they are go in 'People who stay').",
         })
         optional["character_2_pronoun"] = (PRONOUN_CHOICES, {
-            "default": "auto", "display_name": "Second one's pronoun", "advanced": True,
+            "default": "auto", "display_name": "Second one's pronoun",
             "tooltip": "Pronoun for the second character (see Pronoun).",
         })
         optional["character_2_position"] = ("STRING", {
             "default": "", "display_name": "Who the second one replaces",
-            "placeholder": HINT_POSITION_2, "advanced": True,
+            "placeholder": HINT_POSITION_2,
             "tooltip": "Where the second person to replace is, e.g. 'the woman on the right'. "
                        "Adds 'Replace the woman on the right with <Subject 2>.'",
         })
         for i in range(1, MAX_PICTURES + 1):
             optional[f"picture_{i}_belongs_to"] = (list(OWNER_CHOICES), {
-                "default": "character 1", "display_name": f"Picture {i} shows", "advanced": True,
+                "default": "character 1", "display_name": f"Picture {i} shows",
                 "tooltip": f"Which new character Picture {i} shows. Only matters when two "
                            f"people are replaced. Ignored while Picture {i} is not connected.",
             })
         optional["two_character_text"] = ("STRING", {
             "default": DEFAULT_TWO_CHARACTER_TEXT, "multiline": True, "dynamicPrompts": False,
-            "display_name": "Two-person intro line", "placeholder": HINT_INTRO, "advanced": True,
+            "display_name": "Two-person intro line", "placeholder": HINT_INTRO,
             "tooltip": "Only used with two characters: a lead-in written into the description "
                        "before the 'Replace ...' sentences. The trigger word is put in front "
                        "for you. Change the wording to fit your video ('two women, both in the "
