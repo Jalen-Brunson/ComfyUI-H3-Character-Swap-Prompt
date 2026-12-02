@@ -20,7 +20,7 @@ Restart ComfyUI. The node needs a ComfyUI version with native MiniMax H3 support
 |---|---|
 | `Picture 1` … `Picture 9` | Connect the **same** pictures here and to *MiniMax H3 Reference to Video*. |
 | `New character` | The new character in words: name or "a woman", hair, clothes, build, accessories. The trigger word is added for you. |
-| `Who they replace` | Where the person to replace is, e.g. `the woman on the left`. Leave empty for a solo video. |
+| `Who they replace` | Where the person to replace is in the video: `the woman on the left`, `the woman in the foreground`, `the man on the right`. Word it so it can only mean one person. Leave empty when only one person is in the video. |
 | `People to replace` | `one`, or `two` to replace two people at once. `two` shows the second character's inputs (below). |
 | `People who stay` | People in the source video who are **not** replaced, one per line (`a man`). |
 | `Picture N is used for` | `face + hair`, `face`, `hair`, `body`, `face + body`, `hair + body`, `outfit`, `appearance` (whole look except the face). Ignored while that picture is not connected. |
@@ -31,7 +31,7 @@ Shown when `People to replace` is `two`:
 | On the node | What it is |
 |---|---|
 | `Second new character` | The second new character, described like the first. |
-| `Who the second one replaces` | e.g. `the woman on the right`. |
+| `Who the second one replaces` | The same for the second person: `the woman on the right`, `the woman in the background`. |
 | `Their pictures start at` | Pictures before this input show the first character; this one and every one after it show the second. `Picture 6` = pictures 1–5 first character, 6–9 second. |
 | `Two-person intro line` | A short lead-in written before the `Replace …` sentences. Change it to fit your video. Empty = none. |
 
@@ -76,6 +76,9 @@ the person to replace is in `Who they replace`:
 ```
 Who they replace:  the woman on the left
 ```
+
+Other ways to say it: `the woman in the foreground`, `the man on the right`, `the woman in the background`.
+Word it so it can only mean one person.
 
 The prompt then ends with `Replace the woman on the left with <Subject 1>.`
 

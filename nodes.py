@@ -61,8 +61,16 @@ HINT_CHARACTER_2 = ("Describe the SECOND new character the same way.\nExample: k
                     "blonde hair. She is wearing a green coat.")
 HINT_OTHER_PEOPLE = ("People who stay as they are (NOT replaced), one per line.\nExample: a man\n"
                      "Leave empty for a solo video.")
-HINT_POSITION = "e.g. the woman on the left (empty = solo video)"
-HINT_POSITION_2 = "e.g. the woman on the right"
+HINT_POSITION = ("Who they replace: say where that person is in the video.\n"
+                 "e.g.  the woman on the left  /  the woman in the foreground\n"
+                 "Leave empty if only one person is in the video.")
+HINT_POSITION_2 = ("Who the second one replaces: say where that person is.\n"
+                   "e.g.  the woman on the right  /  the woman in the background")
+POSITION_TOOLTIP = ("Which person in the source video {who} replaces. Say where that person is, "
+                    "in a few words, so it can only mean one person. Examples: 'the woman on the "
+                    "left', 'the woman in the foreground', 'the woman in the background', 'the man "
+                    "on the right', 'the man in the middle'. The prompt then gets the sentence "
+                    "'Replace the woman on the left with <Subject {n}>.'")
 HINT_DESCRIPTION = "What the result keeps from the source video. Empty = the built-in text."
 HINT_SOUNDSCAPE = "The sound line. Empty = keep the source video's soundtrack."
 HINT_INTRO = "Short line written before the 'Replace ...' sentences. Empty = none."
@@ -314,20 +322,21 @@ def compose_swap_prompt(connected, roles, character, replaces="", other_people="
                              "or set 'People to replace' back to one.")
         first = int(second.get("first_picture") or 0)
         if not 2 <= first <= MAX_PICTURES:
-            raise ValueError("H3 Character Swap Prompt: 'Second one's pictures start at' must "
+            raise ValueError(f"H3 Character Swap Prompt: '{IN_FIRST_PICTURE}' must "
                              f"be Picture 2 to Picture {MAX_PICTURES}, got {first!r}")
         owners = [2 if i >= first else 1 for i in connected]
         if connected and 2 not in owners:
             raise ValueError("H3 Character Swap Prompt: the second new character has no "
-                             f"picture. Their pictures start at Picture {first}, but nothing "
-                             f"is connected from Picture {first} on. Connect their pictures "
-                             "there, or lower 'Second one's pictures start at'.")
+                             f"picture. Their pictures start at Picture {first}, but no "
+                             f"picture from Picture {first} on is in use (a bypassed Load "
+                             "Image counts as not connected). Load their pictures there, or "
+                             f"lower '{IN_FIRST_PICTURE}'.")
         if connected and 1 not in owners:
             raise ValueError("H3 Character Swap Prompt: the first new character has no "
                              f"picture. The second one's pictures start at Picture {first}, "
-                             "and nothing is connected before it. Connect the first "
-                             "character's pictures to the lower-numbered inputs, or raise "
-                             "'Second one's pictures start at'.")
+                             "and no picture before it is in use (a bypassed Load Image "
+                             "counts as not connected). Load the first character's pictures "
+                             f"into the lower numbers, or raise '{IN_FIRST_PICTURE}'.")
         extra = dict(character_2=second["character"], pronoun_2=second.get("pronoun", "auto"),
                      position_2=second.get("replaces", ""),
                      two_character_text=second.get("intro"))
@@ -408,9 +417,8 @@ class H3CharacterSwapPromptSimple:
         # workflows store widget values by position) and optional (old API prompts stay valid).
         optional["character_position"] = ("STRING", {
             "default": "", "display_name": "Who they replace", "placeholder": HINT_POSITION,
-            "tooltip": "Where the person to replace is in the source video, e.g. 'the woman "
-                       "on the left'. Adds 'Replace the woman on the left with <Subject 1>.' "
-                       "to the description. Empty = no sentence (fine for a solo video).",
+            "tooltip": POSITION_TOOLTIP.format(who="the new character", n=1) +
+                       " Empty = no sentence (fine when only one person is in the video).",
         })
         optional["character_2"] = ("STRING", {
             "default": "", "multiline": True, "dynamicPrompts": False,
@@ -427,8 +435,7 @@ class H3CharacterSwapPromptSimple:
         optional["character_2_position"] = ("STRING", {
             "default": "", "display_name": "Who the second one replaces",
             "placeholder": HINT_POSITION_2,
-            "tooltip": "Where the second person to replace is, e.g. 'the woman on the right'. "
-                       "Adds 'Replace the woman on the right with <Subject 2>.'",
+            "tooltip": POSITION_TOOLTIP.format(who="the second new character", n=2),
         })
         for i in range(1, MAX_PICTURES + 1):
             optional[f"picture_{i}_belongs_to"] = (list(OWNER_CHOICES), {
@@ -543,7 +550,9 @@ try:
     from comfy_api.latest import io as _io
     if not hasattr(_io, "DynamicCombo"):
         _io = None
-except Exception:
+        print("[H3CharacterSwapPrompt] this ComfyUI is too old for 'H3 Character Swap Prompt' "
+              "(no dynamic inputs); only 'H3 Character Swap Prompt (simple)' is available.")
+except Exception:          # outside ComfyUI (the tests), or a ComfyUI without the newer node API
     _io = None
 
 if _io is not None:
@@ -558,9 +567,9 @@ if _io is not None:
                     tooltip="The SECOND new character, described like the first one. The "
                             "trigger word is added for you. They become <Subject 2>."),
                 io.String.Input(
-                    IN_REPLACES_2, default="", placeholder=HINT_POSITION_2,
-                    tooltip="Where the second person to replace is, e.g. 'the woman on the "
-                            "right'. Adds 'Replace the woman on the right with <Subject 2>.'"),
+                    IN_REPLACES_2, multiline=True, default="", placeholder=HINT_POSITION_2,
+                    dynamic_prompts=False,
+                    tooltip=POSITION_TOOLTIP.format(who="the second new character", n=2)),
                 io.Combo.Input(
                     IN_FIRST_PICTURE, options=PICTURE_START_CHOICES,
                     default=DEFAULT_PICTURE_START,
@@ -624,11 +633,10 @@ if _io is not None:
                             "scene, hairstyle for this scene). The trigger word is added for "
                             "you."),
                 io.String.Input(
-                    "replaces", display_name="Who they replace", default="",
-                    placeholder=HINT_POSITION,
-                    tooltip="Where the person to replace is in the source video, e.g. 'the "
-                            "woman on the left'. Adds 'Replace the woman on the left with "
-                            "<Subject 1>.' to the prompt. Leave empty for a solo video."),
+                    "replaces", display_name="Who they replace", multiline=True, default="",
+                    placeholder=HINT_POSITION, dynamic_prompts=False,
+                    tooltip=POSITION_TOOLTIP.format(who="the new character", n=1) +
+                            " Leave empty when only one person is in the video."),
                 io.DynamicCombo.Input(
                     "people", display_name="People to replace",
                     options=[io.DynamicCombo.Option("one", []),

@@ -191,6 +191,12 @@ check("current node: custom with its boxes left as they are = standard",
       new_node(pictures=(1,), extra="custom", **{m.IN_TRIGGER: m.DEFAULT_TRIGGER, m.IN_PRONOUN: "auto",
                m.IN_PRONOUN_2: "auto", m.IN_DESCRIPTION: m.DEFAULT_DESCRIPTION, m.IN_SOUNDSCAPE: m.DEFAULT_SOUNDSCAPE})
       == new_node(pictures=(1,)))
+check("current node: 'Who they replace' is a box now; line breaks and a final period do not reach the prompt",
+      desc(new_node(MARA, " the woman\n on the left. ", pictures=(1,), roles={1: "face"})) == base + " " + LEFT)
+check("current node: the hint inside the empty box gives several examples",
+      all(x in m.HINT_POSITION for x in ("the woman on the left", "the woman in the foreground", "Leave empty"))
+      and "the woman on the right" in m.HINT_POSITION_2 and len(m.HINT_POSITION.split("\n")) <= 3
+      and max(map(len, (m.HINT_POSITION + "\n" + m.HINT_POSITION_2).split("\n"))) <= 62)   # 3 lines fit the smallest box
 for kwargs, why in ((dict(pictures=()), "no picture connected"),
                     (dict(character=" . ", pictures=(1,)), "empty New character"),
                     (dict(people="two", pictures=(1, 6), **{**two_inputs, m.IN_CHARACTER_2: ""}), "two people, second character empty"),
