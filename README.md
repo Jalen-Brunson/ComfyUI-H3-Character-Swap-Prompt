@@ -2,7 +2,8 @@
 
 A ComfyUI node that writes the structured MiniMax H3 prompt for the
 [H3 character-swap LoRA](https://huggingface.co/aptech0081/h3_ref_char_replace_v1)
-(trigger word `ero_swap`). No dependencies.
+(trigger word `ero_swap`), plus the **CodecOPSD Ref-Row LoRA** node its example workflow uses
+([below](#codecopsd-ref-row-lora)). No dependencies beyond ComfyUI.
 
 ## Install
 
@@ -99,7 +100,10 @@ source video" text is not added a second time.
 ## Example workflow
 
 `example_workflows/H3 Character Swap LoRA v1.1 - Simple.json`: pictures (1–9) + source video + this
-prompt node → native 8-step PDD with TARA-H3 (redistribute, 50% token drop) → video. No upscaler.
+prompt node → native 8-step PDD with TARA-H3 (redistribute, 50% token drop) and the CodecOPSD LoRA on
+the source video → video. No upscaler. The source video's sound is pinned: it is encoded, marked
+"keep" and handed to the sampler, so the result plays the source sound and the model does not make a
+new one (`<Audio 1>` is still given as a reference too).
 It loads the v1.1 LoRA (`h3_ref_char_replace_v1.1.safetensors`). The READ ME note inside the workflow
 lists every model file with its download link.
 
@@ -114,8 +118,42 @@ It also needs:
 
 Tested on ComfyUI v0.43.
 
+## CodecOPSD Ref-Row LoRA
+
+**CodecOPSD Ref-Row LoRA (H3, works with TARA)** (`model/patch/minimax`), MODEL → MODEL.
+
+[CodecOPSD](https://huggingface.co/HikariDawn/CodecOPSD-H3-Ref2VA) (Wang et al., arXiv 2611.31184;
+official code [Kiteretsu77/CodecOPSD](https://github.com/Kiteretsu77/CodecOPSD)) is a LoRA that
+teaches MiniMax H3 Ref2VA to read a reference whose predictable tokens were dropped. It acts only
+on the reference rows (pictures and reference videos), never on the generated video, the audio or
+the text. A normal LoRA loader would change every row, so **do not load the file with one**.
+
+- Weights: `codecopsd_minimax_h3_ref2va.safetensors` from the link above, in `models/loras`
+  (MiniMax H3 community license).
+- This node does **not** drop tokens. The drop comes from TARA-H3 (`reference_token_drop` on the
+  TARA node, or its Reference Token Drop node), which prunes `<Video 1>` only.
+- Why a separate node: the official ComfyUI node replaces every DiT block, which TARA-H3 refuses.
+  This one adds the same update on the same rows by wrapping the Linear layers of each block
+  (`codecopsd_refrow.py`), so TARA, the 8-step LoRA and other LoRAs keep working. Place it anywhere
+  before the sampler.
+
+| On the node | What it is |
+|---|---|
+| `lora_name` | The CodecOPSD file. |
+| `strength` | `1` = as trained. `0` = off, the model passes through untouched. |
+| `apply_to` | `all references (as trained)`, `reference videos only` (the example workflow: the pictures are not pruned, so they are left to the stock model) or `reference pictures only`. |
+
+Differences from the authors' setup, so results may differ from the paper: the drop mask is TARA's
+block-matching estimate instead of the x264 codec read, pictures are not pruned, and the text encoder
+still reads the full references.
+
+Each run logs `[CodecOPSD ref-row LoRA] <file> x1, <apply_to>: N reference rows in K span(s) of M packed rows`.
+If another node replaces the H3 blocks with its own copy of the layers, the run stops with
+`CodecOPSD ref-row LoRA reached X of 198 layers` instead of silently doing nothing.
+
 ## Test
 
 ```
-python3 tests/test_prompt.py
+python3 tests/test_prompt.py              # the prompt nodes; no ComfyUI, no GPU
+python3 tests/test_codecopsd_refrow.py    # the CodecOPSD node on a tiny H3; needs the pack inside ComfyUI/custom_nodes, CPU only
 ```
