@@ -99,16 +99,17 @@ source video" text is not added a second time.
 
 ## Example workflow
 
-`example_workflows/H3 Character Swap LoRA v1.3 - Simple.json`: pictures (1–9) + source video + this
+`example_workflows/H3 Character Swap LoRA v1.5 - Simple.json`: pictures (1–9) + source video + this
 prompt node → native 8-step PDD with TARA-H3 (redistribute, 50% token drop) and the CodecOPSD LoRA on
 the source video → video. No upscaler. The source video's sound is pinned: it is encoded, marked
 "keep" and handed to the sampler, so the result plays the source sound and the model does not make a
 new one (`<Audio 1>` is still given as a reference too).
-It loads the v1.3 LoRA (`h3_ref_char_replace_v1.3.safetensors`). The READ ME note inside the workflow
+It loads the v1.5 LoRA (`h3_ref_char_replace_v1.5.safetensors`). The READ ME note inside the workflow
 lists every model file with its download link.
 
-`example_workflows/archive/` holds the earlier workflows: the v1.1 workflow (v1.1 LoRA; no sound pin, no
-CodecOPSD node) and the first workflow (v1 LoRA, first version of the node).
+`example_workflows/archive/` holds the earlier workflows: the v1.3 workflow (the same graph with the
+v1.3 LoRA), the v1.1 workflow (v1.1 LoRA; no sound pin, no CodecOPSD node) and the first workflow
+(v1 LoRA, first version of the node).
 
 It also needs:
 
