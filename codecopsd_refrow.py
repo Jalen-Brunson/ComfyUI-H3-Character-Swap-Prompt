@@ -18,6 +18,10 @@ token-drop layouts of other packs stay as they are:
 "ref" = the rows of the layout segments of kind "ref_img" as the blocks see them (after any token drop). They are
 published per forward by a wrapper around MiniMaxH3Model._run_blocks.
 
+ComfyUI #18298 (2026-12-09) runs each block's MLP on the sequence in two halves above 8192 rows. The MLP wrapper
+therefore accepts the rows in consecutive pieces and moves the reference spans into each piece; on an older core
+(one call with every row) it does what it always did.
+
 The pruning itself is NOT done here: use it with a token drop (TARA-H3 reference_token_drop / Reference Token Drop).
 """
 
@@ -37,7 +41,7 @@ QKV = (("attn.to_q", "q_up"), ("attn.to_k", "k_up"), ("attn.to_v", "v_up"))
 PAIRS = {"attn.to_out.0": ("out_down", "out_up"), "ff.net.0.proj": ("fc1_down", "fc1_up"),
          "ff.net.2": ("fc2_down", "fc2_up")}
 
-# (owner state, spans) of the _run_blocks call in progress; None outside one
+# (owner state, spans, rows of the sequence) of the _run_blocks call in progress; None outside one
 _ACTIVE = contextvars.ContextVar("h3_codecopsd_refrow_active", default=None)
 
 
@@ -134,6 +138,7 @@ class State:
         self.apply_to = apply_to
         self.span_cache = {}
         self.hits = 0
+        self.mlp_rows = {}  # block index -> rows of the sequence its MLP has had so far (core runs it in pieces)
         self.logged = set()
 
     def scale(self, rank):
@@ -155,14 +160,16 @@ def run_blocks_wrapper(original, state, expected_hits):
                 state.span_cache.clear()
             spans = state.span_cache[id(layout)] = (layout, ref_spans(layout, state.apply_to))
         spans = spans[1]
-        token = _ACTIVE.set((state, spans))
+        token = _ACTIVE.set((state, spans, int(h.shape[0])))
         state.hits = 0
+        state.mlp_rows = {}
         try:
             out = original(h, t_emb, mod_segments, layout, transformer_options)
         finally:
             _ACTIVE.reset(token)
         if spans and state.hits != expected_hits:
-            # a block replacement of another pack ran its own copy of the layers: the LoRA did not act
+            # a block replacement of another pack ran its own copy of the layers (the LoRA did not act), or the
+            # layers were called in pieces this module does not follow
             raise RuntimeError(f"CodecOPSD ref-row LoRA reached {state.hits} of {expected_hits} layers. Another node "
                                "replaces the H3 blocks or their Linear layers; remove it or this LoRA.")
         key = (int(layout.seq_len), spans)
@@ -218,6 +225,22 @@ def mlp_wrapper(mlp, original, state, index):
         spans = _spans(state)
         if not spans:
             return original(x)
+        rows, total = int(x.shape[0]), _ACTIVE.get()[2]
+        done = rows == total
+        if not done:
+            # a piece of the sequence (ComfyUI >= #18298 halves the MLP input above 8192 rows): the pieces come in
+            # order, so the rows this block's MLP already had are where this piece starts
+            start = state.mlp_rows.get(index, 0)
+            if start + rows > total:
+                raise RuntimeError(f"CodecOPSD ref-row LoRA: the MLP of block {index} was given rows {start}-"
+                                   f"{start + rows} of a {total}-row sequence. This ComfyUI runs the H3 MLP in a way "
+                                   "codecopsd_refrow.py (mlp_wrapper) does not know; update the node.")
+            done = start + rows == total
+            state.mlp_rows[index] = 0 if done else start + rows
+            spans = tuple((max(a - start, 0), min(b - start, rows)) for a, b in spans if a < start + rows and b > start)
+            if not spans:  # no reference row in this piece
+                state.hits += done
+                return original(x)
         # MiniMax H3 MLP.forward (comfy/ldm/minimax/model.py): linear_input_act(fc2, fc1(x), "swiglu"). fc2 runs in a
         # fused kernel that may not call fc2.forward, so its update is added here from the reference rows' SwiGLU.
         h1 = mlp.fc1(x)
@@ -235,7 +258,7 @@ def mlp_wrapper(mlp, original, state, index):
             s = state.scale(lm["fc2_down"])
             for (a, b), act in zip(spans, acts):
                 out[a:b] += lw["fc2_up"](lw["fc2_down"](act)).mul_(s)
-        state.hits += 1
+        state.hits += done  # one per block, when its last piece is through
         return out
     return forward
 

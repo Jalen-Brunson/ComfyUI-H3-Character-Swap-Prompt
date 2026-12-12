@@ -5,6 +5,8 @@ Run it from the pack folder inside ComfyUI/custom_nodes:
     python3 tests/test_codecopsd_refrow.py
     # also compare with the authors' block replacement (a checkout of github.com/Kiteretsu77/CodecOPSD):
     CODECOPSD_OFFICIAL=/path/to/CodecOPSD/comfyui python3 tests/test_codecopsd_refrow.py
+    # against another ComfyUI checkout than the one this pack sits in (e.g. a newer core):
+    COMFYUI_PATH=/path/to/ComfyUI python3 tests/test_codecopsd_refrow.py
 """
 import copy
 import importlib
@@ -14,7 +16,7 @@ import types
 from pathlib import Path
 
 PACK = Path(__file__).resolve().parents[1]
-COMFY = PACK.parents[1]
+COMFY = Path(os.environ.get("COMFYUI_PATH") or PACK.parents[1])
 sys.path.insert(0, str(COMFY))
 sys.argv = sys.argv[:1] + ["--cpu"]
 
@@ -224,7 +226,7 @@ def main():
     p.patch_model(load_weights=False)
     state_token = refrow._ACTIVE.set((p.object_patches["diffusion_model._run_blocks"].__closure__ and
                                       next(c.cell_contents for c in p.object_patches["diffusion_model._run_blocks"].__closure__
-                                           if isinstance(c.cell_contents, refrow.State)), spans))
+                                           if isinstance(c.cell_contents, refrow.State)), spans, layout.seq_len))
     try:
         x = torch.randn(layout.seq_len, HIDDEN)
         block = net.blocks[0]
@@ -294,6 +296,86 @@ def main():
     except RuntimeError as e:
         check("a block replacement that bypasses the layers raises", "reached" in str(e), str(e)[:60])
     p.unpatch_model(unpatch_weights=False)
+
+    # --- 7b. the MLP given the sequence in pieces (ComfyUI #18298 halves it above 8192 rows) ---------------------
+    def pieces_forward(split):
+        """DiTBlock.forward of ComfyUI >= #18298 with the MLP run over `split(h)` instead of two halves."""
+        def forward(self, x, t_emb, mod_segments, rope_freqs, transformer_options={}, attention=None):
+            attention = self.attn if attention is None else attention
+            shift_msa, scale_msa, gate_msa, shift_mlp, scale_mlp, gate_mlp = self.adaln_proj(t_emb)
+            h = mm._mod_scale_shift(self.norm1(x), shift_msa, scale_msa, mod_segments)
+            x = mm._mod_gate(x, gate_msa, attention(h, rope_freqs=rope_freqs, transformer_options=transformer_options),
+                             mod_segments)
+            h = mm._mod_scale_shift(self.norm2(x), shift_mlp, scale_mlp, mod_segments)
+            for hs in split(h):
+                hs.copy_(self.mlp(hs))
+            return mm._mod_gate(x, gate_mlp, h, mod_segments)
+        return forward
+
+    def run_in_pieces(patcher, split):
+        stock_forward = mm.DiTBlock.forward
+        mm.DiTBlock.forward = pieces_forward(split)
+        try:
+            if patcher is None:
+                return run(net)
+            patcher.patch_model(load_weights=False)
+            try:
+                return run(net)
+            finally:
+                patcher.unpatch_model(unpatch_weights=False)
+        finally:
+            mm.DiTBlock.forward = stock_forward
+
+    seq = int(layout.seq_len)
+    ok, detail = close(run_in_pieces(None, lambda h: h.tensor_split(2)), base, 1e-5)
+    check("pieces: the stand-in block forward equals the stock one without the LoRA", ok, detail)
+    cut, later = set(), set()
+    for n in (2, 3, 5):
+        edges = [int(piece[0]) for piece in torch.arange(seq).tensor_split(n)[1:]]  # first row of each later piece
+        for a, b in spans:
+            cut.update(n for e in edges if a < e < b)
+            later.update(n for e in edges if a >= e)
+        p = refrow.apply(patcher_for(net), lora, lp, alpha, 1.0, f"{n} pieces")
+        ok, detail = close(run_in_pieces(p, lambda h, n=n: h.tensor_split(n)), with_lora, 1e-5)
+        check(f"pieces: MLP in {n} pieces gives the one-call result", ok, f"{detail}; rows {seq}, pieces start at {edges}, refs {spans}")
+    check("pieces: the splits tried cut a reference span and put one in a later piece", cut and later,
+          f"cut by {sorted(cut)}, later piece in {sorted(later)}")
+    p = refrow.apply(patcher_for(net), lora, lp, alpha, 1.0, "video only, pieces", refrow.APPLY_TO[1])
+    ok, detail = close(run_in_pieces(p, lambda h: h.tensor_split(2)), video_only, 1e-5)
+    check("pieces: reference videos only gives its one-call result", ok, detail)
+    original_spans = refrow.ref_spans
+    refrow.ref_spans = lambda layout, apply_to=None: ((0, int(layout.seq_len)),)
+    try:
+        p = refrow.apply(patcher_for(net), lora, lp, alpha, 1.0, "all rows, pieces")
+        ok, detail = close(run_in_pieces(p, lambda h: h.tensor_split(3)), run(merged_net(net, sd, 1.0, alpha)))
+    finally:
+        refrow.ref_spans = original_spans
+    check("pieces: all rows adapted == merged weights", ok, detail)
+    p = refrow.apply(patcher_for(net), lora, lp, alpha, 1.0, "overlapping pieces")
+    try:
+        run_in_pieces(p, lambda h: (h[:2 * seq // 3], h[seq // 3:]))
+        check("pieces that do not add up to the sequence raise", False)
+    except RuntimeError as e:
+        check("pieces that do not add up to the sequence raise", "does not know" in str(e), str(e)[:70])
+    p = refrow.apply(patcher_for(net), lora, lp, alpha, 1.0, "after a failed run")
+    p.patch_model(load_weights=False)
+    ok, detail = close(run(net), with_lora, 1e-6)
+    p.unpatch_model(unpatch_weights=False)
+    check("a run after the failed one starts clean", ok, detail)
+    if hasattr(mm, "MLP_CHUNK_TOKENS"):  # this ComfyUI splits by itself: make the tiny sequence long enough for it
+        stock_limit = mm.MLP_CHUNK_TOKENS
+        mm.MLP_CHUNK_TOKENS = 8
+        try:
+            p = refrow.apply(patcher_for(net), lora, lp, alpha, 1.0, "core halves")
+            p.patch_model(load_weights=False)
+            got = run(net)
+            p.unpatch_model(unpatch_weights=False)
+        finally:
+            mm.MLP_CHUNK_TOKENS = stock_limit
+        ok, detail = close(got, with_lora, 1e-5)
+        check("this ComfyUI's own MLP halves give the one-call result", ok, detail)
+    else:
+        print("SKIP core MLP halves (this ComfyUI calls the MLP once; needs #18298)")
 
     # --- 8. wrong file ---------------------------------------------------------------------------------------
     try:
