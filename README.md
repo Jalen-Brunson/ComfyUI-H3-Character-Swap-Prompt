@@ -118,7 +118,8 @@ It also needs:
 - [ComfyUI-VideoHelperSuite](https://github.com/Kosinkadink/ComfyUI-VideoHelperSuite) to load the
   source video at 24 fps.
 
-Tested on ComfyUI v0.43.
+The example workflow needs ComfyUI v0.45.0 or newer: the CodecOPSD LoRA node stops with an error on
+older versions (`no attribute '_run_blocks'`).
 
 ## CodecOPSD Ref-Row LoRA
 
@@ -138,6 +139,7 @@ the text. A normal LoRA loader would change every row, so **do not load the file
   This one adds the same update on the same rows by wrapping the Linear layers of each block
   (`codecopsd_refrow.py`), so TARA, the 8-step LoRA and other LoRAs keep working. Place it anywhere
   before the sampler.
+- Needs ComfyUI v0.45.0 or newer.
 
 | On the node | What it is |
 |---|---|
