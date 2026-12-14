@@ -5,7 +5,7 @@ Writes the five-section MiniMax H3 reference prompt for a character swap:
     subject_definitions / summary / retention_analysis /
     detailed_description / overall_soundscape
 
-Two nodes write the same text:
+Two nodes share the same reference format:
 
     H3CharacterSwapPrompt        the current node: plain labels, one row per picture, the
                                  second character behind a one / two switch
@@ -47,6 +47,36 @@ DEFAULT_SOUNDSCAPE = ("<Audio 1> is the entire soundtrack, preserving its voices
 
 DEFAULT_TWO_CHARACTER_TEXT = ("two women. Keep both women's faces, hair and the action "
                               "clear and separate.")
+
+# Standard wording for the current node. The original Simple node keeps its saved defaults.
+SOURCE_SCENE = (
+    "Preserve <Video 1>'s scene, background, lighting, framing, camera movement, and action "
+    "timing. Match its body poses, gestures, head movements, gaze, facial expressions, and "
+    "mouth movements throughout the shot. Apply only the character changes specified in "
+    "subject_definitions.")
+SINGLE_CONTINUITY = (
+    "Keep each replacement character's build, proportions and skin tone consistent across "
+    "cuts, zooms and angle changes. When a face is hidden, match every visible part of the "
+    "person to the same character. Use the body reference assigned to that character when "
+    "available. Preserve the source crop and occlusions. During a pan or tilt, let faces "
+    "enter and leave the frame continuously as they do in <Video 1>. Keep the source "
+    "background and cut only where <Video 1> cuts. Each replacement character's hairstyle, "
+    "hair color and texture extend continuously from the scalp to the ends of every visible "
+    "strand. All hair belonging to the original character is replaced, including loose "
+    "strands, hair resting on surrounding surfaces and hair extending beyond the character's "
+    "silhouette. Preserve the underlying environment. Preserve existing surface details and "
+    "transient visual effects exactly as observed in <Video 1>, matching their original "
+    "location, shape, quantity and timing. Do not embellish, amplify or independently "
+    "simulate these effects.")
+SOURCE_SPEECH = (
+    "Lip and mouth movements come only from <Video 1>: a person on screen speaks only while "
+    "the matching person in <Video 1> is speaking. Voices in <Audio 1> from people outside "
+    "the frame are heard, but no one on screen speaks, mouths, or lip-syncs them.")
+SOURCE_FRAMES = (
+    "Every frame follows the corresponding frame of <Video 1>. The reference pictures supply "
+    "character appearance only and never appear as shots in the video.")
+TWO_PERSON_INTRO = "there are 2 distinct women, keep their identities and likeness separate."
+
 OWNER_CHOICES = {"character 1": 1, "character 2": 2}
 
 # the current node: pictures from this socket on belong to the second character
@@ -144,7 +174,7 @@ def add_swap_sentences(description, lead_in, replaces):
 def build_prompt(trigger_word, character, picture_roles, other_people="",
                  description="", soundscape="", pronoun="auto",
                  position="", character_2="", pronoun_2="auto", position_2="",
-                 picture_owners=None, two_character_text=None):
+                 picture_owners=None, two_character_text=None, ending=""):
     """picture_roles: one dropdown label per CONNECTED picture, in input order
     (its position + 1 is the picture's <Picture N> number).
     picture_owners: 1 or 2 per connected picture (default: all character 1).
@@ -289,6 +319,8 @@ def build_prompt(trigger_word, character, picture_roles, other_people="",
             trigger_word,
             DEFAULT_TWO_CHARACTER_TEXT if two_character_text is None else two_character_text)
     desc = add_swap_sentences(desc, lead_in, replaces)
+    if ending:
+        desc += " " + ending
 
     sound = re.sub(r"\s+", " ", soundscape or "").strip() or DEFAULT_SOUNDSCAPE
     return ("subject_definitions:\n" + "\n".join(sd_lines) + "\n\n"
@@ -340,8 +372,16 @@ def compose_swap_prompt(connected, roles, character, replaces="", other_people="
         extra = dict(character_2=second["character"], pronoun_2=second.get("pronoun", "auto"),
                      position_2=second.get("replaces", ""),
                      two_character_text=second.get("intro"))
+    ending = ""
+    if not (description or "").strip():
+        parts = [SOURCE_SCENE]
+        if second is None:
+            parts.append(SINGLE_CONTINUITY)
+        parts.append(SOURCE_SPEECH)
+        description = " ".join(parts)
+        ending = SOURCE_FRAMES
     prompt = build_prompt(trigger_word, character, roles, other_people, description, soundscape,
-                          pronoun, position=replaces, picture_owners=owners, **extra)
+                          pronoun, position=replaces, picture_owners=owners, ending=ending, **extra)
     numbering = ", ".join(
         f"Picture {i} = <Picture {n}> ({role}" + (f", character {owner}" if second else "") + ")"
         for n, (i, role, owner) in enumerate(zip(connected, roles, owners), 1))
@@ -535,11 +575,14 @@ def swap_prompt_from_inputs(character, replaces="", people=None, other_people=""
         if start not in PICTURE_START_CHOICES:
             raise ValueError(f"H3 Character Swap Prompt: '{IN_FIRST_PICTURE}' is {start!r}; "
                              f"expected one of {PICTURE_START_CHOICES}")
+        intro = people.get(IN_INTRO, TWO_PERSON_INTRO)
+        if intro == TWO_PERSON_INTRO:
+            intro = with_trigger(setting(IN_TRIGGER, DEFAULT_TRIGGER), intro)
         second = dict(character=people.get(IN_CHARACTER_2, ""),
                       replaces=people.get(IN_REPLACES_2, ""),
                       first_picture=int(start.split()[-1]),
                       pronoun=setting(IN_PRONOUN_2, "auto"),
-                      intro=people.get(IN_INTRO, DEFAULT_TWO_CHARACTER_TEXT))
+                      intro=intro)
     return compose_swap_prompt(
         connected, [roles.get(i, "face + hair") for i in connected], character, replaces,
         other_people, second, setting(IN_TRIGGER, DEFAULT_TRIGGER), setting(IN_PRONOUN, "auto"),
@@ -578,7 +621,7 @@ if _io is not None:
                             "= Pictures 1-5 are the first character, 6-9 the second. So plug "
                             "the first character's pictures into the lower numbers."),
                 io.String.Input(
-                    IN_INTRO, multiline=True, default=DEFAULT_TWO_CHARACTER_TEXT,
+                    IN_INTRO, multiline=True, default=TWO_PERSON_INTRO,
                     placeholder=HINT_INTRO, dynamic_prompts=False,
                     tooltip="A lead-in written into the prompt before the 'Replace ...' "
                             "sentences. The trigger word is put in front for you. Change the "
@@ -601,12 +644,11 @@ if _io is not None:
                     tooltip="The same for the second new character. Only used when 'People "
                             "to replace' is two."),
                 io.String.Input(
-                    IN_DESCRIPTION, multiline=True, default=DEFAULT_DESCRIPTION,
+                    IN_DESCRIPTION, multiline=True, default="",
                     placeholder=HINT_DESCRIPTION, dynamic_prompts=False,
-                    tooltip="What the result keeps from the source video (<Video 1>). The "
-                            "built-in text asks for the same scene, camera, motion and mouth "
-                            "movements with only the character changed. Empty = the built-in "
-                            "text."),
+                    tooltip="Leave blank for the one- or two-person description, including "
+                            "source speech timing and reference picture instructions. Typed text "
+                            "replaces that description. The intro and positions still apply."),
                 io.String.Input(
                     IN_SOUNDSCAPE, multiline=True, default=DEFAULT_SOUNDSCAPE,
                     placeholder=HINT_SOUNDSCAPE, dynamic_prompts=False,

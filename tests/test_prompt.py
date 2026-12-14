@@ -167,19 +167,37 @@ def new_node(character=m.DEFAULT_CHARACTER, replaces="", people="one", other_peo
                                      roles=roles or {})[0]
 
 
-check("current node: same golden prompt as the first node (pictures 2, 4, 7)",
-      new_node(other_people="a man", pictures=(2, 4, 7), roles={4: "face", 7: "body"}) == GOLDEN)
+single = " ".join([m.SOURCE_SCENE, m.SINGLE_CONTINUITY, m.SOURCE_SPEECH])
+pair = " ".join([m.SOURCE_SCENE, m.SOURCE_SPEECH, "ero_swap " + m.TWO_PERSON_INTRO])
+single_prompt = GOLDEN.replace(desc(GOLDEN), single + " " + m.SOURCE_FRAMES)
+pair_prompt = TWO.replace(desc(TWO), " ".join([pair, LEFT, RIGHT, m.SOURCE_FRAMES]))
+check("standard single keeps the reference sections and adds continuity, speech and frame rules",
+      new_node(other_people="a man", pictures=(2, 4, 7), roles={4: "face", 7: "body"}) == single_prompt)
 two_inputs = {m.IN_CHARACTER_2: KIRA, m.IN_REPLACES_2: "the woman on the right.", m.IN_FIRST_PICTURE: "Picture 6",
-              m.IN_INTRO: m.DEFAULT_TWO_CHARACTER_TEXT}
-check("current node: same two-character golden prompt (pictures 1, 2 first; 6, 7 second)",
+              m.IN_INTRO: m.TWO_PERSON_INTRO}
+check("standard pair uses the short description and closes after both positions",
       new_node(MARA, "the woman on the left", "two", "a man", pictures=(1, 2, 6, 7), roles={2: "face", 7: "body"},
-               **two_inputs) == TWO)
+               **two_inputs) == pair_prompt)
+check("pair gets the same wording when the intro is omitted",
+      desc(new_node(MARA, "the woman on the left", "two", pictures=(1, 6),
+                    **{k: v for k, v in two_inputs.items() if k != m.IN_INTRO})) == desc(pair_prompt))
+check("custom text and saved two-person intro stay unchanged",
+      new_node(MARA, "the woman on the left", "two", "a man", extra="custom", pictures=(1, 2, 6, 7),
+               roles={2: "face", 7: "body"}, **{**two_inputs, m.IN_DESCRIPTION: base,
+               m.IN_INTRO: m.DEFAULT_TWO_CHARACTER_TEXT}) == TWO)
+check("custom intro and trigger, no duplicate trigger",
+      desc(new_node(MARA, people="two", pictures=(1, 6), extra="custom",
+                    **{**two_inputs, m.IN_TRIGGER: "swap2", m.IN_INTRO: "swap2 keep them distinct"}))
+      == " ".join([m.SOURCE_SCENE, m.SOURCE_SPEECH, "swap2 keep them distinct.", RIGHT, m.SOURCE_FRAMES]))
+check("empty intro stays empty",
+      desc(new_node(MARA, people="two", pictures=(1, 6), **{**two_inputs, m.IN_INTRO: ""}))
+      == " ".join([m.SOURCE_SCENE, m.SOURCE_SPEECH, RIGHT, m.SOURCE_FRAMES]))
 check("current node: 'Their pictures start at' splits the pictures",
       "Her face comes exactly from <Picture 3>" in new_node(MARA, people="two", pictures=(1, 2, 3),
                                                              **{**two_inputs, m.IN_FIRST_PICTURE: "Picture 3"})
       .split("\n")[2])
 check("current node: second character's inputs are ignored while the switch says one",
-      new_node(other_people="a man", pictures=(2, 4, 7), roles={4: "face", 7: "body"}, **two_inputs) == GOLDEN)
+      new_node(other_people="a man", pictures=(2, 4, 7), roles={4: "face", 7: "body"}, **two_inputs) == single_prompt)
 custom = {m.IN_TRIGGER: "my_trigger", m.IN_PRONOUN: "his", m.IN_DESCRIPTION: "Keep the room.", m.IN_SOUNDSCAPE: "Silence."}
 got = new_node("sam", pictures=(1,), extra="custom", **custom)
 check("current node: Extra settings custom = its trigger word, pronoun and texts are used",
@@ -189,10 +207,10 @@ check("current node: Extra settings standard = built-in values, whatever the hid
       new_node("sam", pictures=(1,), extra="standard", **custom) == new_node("sam", pictures=(1,)))
 check("current node: custom with its boxes left as they are = standard",
       new_node(pictures=(1,), extra="custom", **{m.IN_TRIGGER: m.DEFAULT_TRIGGER, m.IN_PRONOUN: "auto",
-               m.IN_PRONOUN_2: "auto", m.IN_DESCRIPTION: m.DEFAULT_DESCRIPTION, m.IN_SOUNDSCAPE: m.DEFAULT_SOUNDSCAPE})
+               m.IN_PRONOUN_2: "auto", m.IN_DESCRIPTION: "", m.IN_SOUNDSCAPE: m.DEFAULT_SOUNDSCAPE})
       == new_node(pictures=(1,)))
 check("current node: 'Who they replace' is a box now; line breaks and a final period do not reach the prompt",
-      desc(new_node(MARA, " the woman\n on the left. ", pictures=(1,), roles={1: "face"})) == base + " " + LEFT)
+      desc(new_node(MARA, " the woman\n on the left. ", pictures=(1,), roles={1: "face"})) == " ".join([single, LEFT, m.SOURCE_FRAMES]))
 check("current node: the hint inside the empty box gives several examples",
       all(x in m.HINT_POSITION for x in ("the woman on the left", "the woman in the foreground", "Leave empty"))
       and "the woman on the right" in m.HINT_POSITION_2 and len(m.HINT_POSITION.split("\n")) <= 3
